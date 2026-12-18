@@ -1,0 +1,714 @@
+{
+  "status": "completed",
+  "contractVersion": "0.2.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "major",
+      "category": "ambiguity",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      },
+      "quote": "A coupon adds 5% off but cannot be combined with a member discount on orders under 50.00.",
+      "explanation": "For a Gold member with a coupon on an order under 50.00, the criterion prohibits combining discounts but does not specify which discount applies.",
+      "question": "Which discount should apply when a Gold member has a coupon on an order under 50.00?"
+    },
+    {
+      "id": "F-002",
+      "severity": "major",
+      "category": "ambiguity",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      },
+      "quote": "A coupon adds 5% off but cannot be combined with a member discount on orders under 50.00.",
+      "explanation": "The calculation method for combining the coupon and member discounts is not explicit.",
+      "question": "When discounts can be combined, is the coupon's 5% added as five percentage points or calculated sequentially?"
+    },
+    {
+      "id": "F-003",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      },
+      "quote": "The total discount can never exceed 20%.",
+      "explanation": "The specified Gold and Silver discounts with one coupon reach at most 20%. The input does not define a situation in which the uncapped discount exceeds 20%, so enforcement above the cap cannot be tested from the stated rules."
+    },
+    {
+      "id": "F-004",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": {
+        "kind": "story"
+      },
+      "quote": "As a shopper, I want discounts applied automatically at checkout, so that I pay the right price.",
+      "explanation": "The criteria do not specify the discount calculation base, currency precision or rounding, so exact payable totals cannot be determined."
+    },
+    {
+      "id": "F-005",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": {
+        "kind": "story"
+      },
+      "quote": "As a shopper, I want discounts applied automatically at checkout, so that I pay the right price.",
+      "explanation": "The criteria specify Gold and Silver members but do not define discount behavior for other shoppers."
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "text": "Which discount should apply when a Gold member has a coupon on an order under 50.00?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      }
+    },
+    {
+      "id": "Q-002",
+      "text": "When discounts can be combined, is the coupon's 5% added as five percentage points or calculated sequentially?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      }
+    },
+    {
+      "id": "Q-003",
+      "text": "What supported situation can produce a discount above 20% before the cap is applied, and how should it be capped?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      }
+    },
+    {
+      "id": "Q-004",
+      "text": "What amount is the basis for discounts, and what currency precision and rounding rules apply?",
+      "sourceRef": {
+        "kind": "story"
+      }
+    },
+    {
+      "id": "Q-005",
+      "text": "What discounts, including coupon discounts, apply to shoppers other than Gold and Silver members?",
+      "sourceRef": {
+        "kind": "story"
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A-001",
+      "statement": "When a coupon and member discount can be combined, the coupon adds five percentage points to the member discount.",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      }
+    }
+  ],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "Gold member below 50.00 without a coupon",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "The decision conditions are membership, order amount and coupon presence. For amounts below 50.00, from 50.00 to below 100.00, and at least 100.00 respectively, the no-coupon/coupon actions are: Gold 10%/no combination, 10%/15%, 15%/20%; Silver 0%/5%, 0%/5%, 5%/10%. This case covers the first no-coupon rule.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 49.99",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 10% member discount is applied automatically.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "Gold member at 50.00 without a coupon",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Gold, 50.00 to below 100.00, no-coupon combination.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 50.00",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 10% member discount is applied automatically.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-003",
+      "title": "Gold member immediately below 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "49.99 and 99.99 are in the smaller-order partition; 99.99 checks a value just below the 100.00 threshold.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 99.99",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 10% member discount is applied automatically.",
+      "missingInformation": [
+        "Supported order amount precision",
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-004",
+      "title": "Gold member at 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "100.00 is the inclusive lower boundary of the higher Gold discount partition.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 100.00",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 15% member discount is applied automatically.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-005",
+      "title": "Gold member immediately above 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "100.01 checks a value above the boundary in the higher Gold discount partition.",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 100.01",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 15% member discount is applied automatically.",
+      "missingInformation": [
+        "Supported order amount precision",
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-006",
+      "title": "Gold member with a coupon below 50.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Gold, below 50.00, coupon-present combination, for which combining the discounts is prohibited.",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 49.99",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "The member discount and coupon discount are not combined.",
+      "missingInformation": [
+        "Which discount applies and how the other is handled",
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-007",
+      "title": "Gold member with a coupon at 50.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "50.00 is the boundary between the prohibited-combination partition and the partition where that prohibition does not apply.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 50.00",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "The 10% member discount and 5% coupon discount are combined for a total discount of 15%.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [
+        "A-001"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-008",
+      "title": "Gold member with a coupon immediately above 50.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "50.01 checks a value above the coupon-combination boundary in the same partition as 50.00.",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 50.01",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "The 10% member discount and 5% coupon discount are combined for a total discount of 15%.",
+      "missingInformation": [
+        "Supported order amount precision",
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [
+        "A-001"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-009",
+      "title": "Gold member with a coupon reaches the 20% limit",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-1"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-4"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Gold, at least 100.00, coupon-present combination and reaches the stated maximum discount.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Gold member."
+      ],
+      "testData": [
+        "Order amount: 100.00",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "The 15% member discount and 5% coupon discount are combined for a total discount of 20%.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [
+        "A-001"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-010",
+      "title": "Silver member below 50.00 without a coupon",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Silver, below 50.00, no-coupon combination.",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 49.99",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "No member discount is applied.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-011",
+      "title": "Silver member at 50.00 without a coupon",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Silver, 50.00 to below 100.00, no-coupon combination.",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 50.00",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "No member discount is applied.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-012",
+      "title": "Silver member immediately below 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "99.99 checks a value just below the 100.00 threshold in the no-member-discount partition.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 99.99",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "No member discount is applied.",
+      "missingInformation": [
+        "Supported order amount precision."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-013",
+      "title": "Silver member at 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "100.00 is the inclusive lower boundary of the Silver member discount partition.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 100.00",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 5% member discount is applied automatically.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-014",
+      "title": "Silver member immediately above 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "100.01 checks a value above the boundary in the Silver member discount partition.",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 100.01",
+        "No coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order.",
+        "Inspect the applied discount."
+      ],
+      "expectedResult": "A 5% member discount is applied automatically.",
+      "missingInformation": [
+        "Supported order amount precision",
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-015",
+      "title": "Silver member with a coupon below 50.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Silver, below 50.00, coupon-present combination: there is no member discount to combine with the coupon.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 49.99",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "A 5% coupon discount is applied and no member discount is applied.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-016",
+      "title": "Silver member with a coupon at 50.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Silver, 50.00 to below 100.00, coupon-present combination.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 50.00",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "A 5% coupon discount is applied and no member discount is applied.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-017",
+      "title": "Silver member with a coupon at 100.00",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        },
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "decision_table",
+      "techniqueRationale": "This covers the Silver, at least 100.00, coupon-present combination.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": [
+        "The shopper is a Silver member."
+      ],
+      "testData": [
+        "Order amount: 100.00",
+        "One coupon"
+      ],
+      "steps": [
+        "Proceed to checkout with the specified order and coupon.",
+        "Inspect the applied discounts."
+      ],
+      "expectedResult": "The 5% member discount and 5% coupon discount are combined for a total discount of 10%.",
+      "missingInformation": [
+        "Discount calculation base and rounding."
+      ],
+      "assumptionIds": [
+        "A-001"
+      ],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [
+    {
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      },
+      "reason": "For a Gold member with a coupon below 50.00, the prohibition on combining discounts is testable, but the selected discount and handling of the other discount are unspecified."
+    },
+    {
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      },
+      "reason": "A discount of exactly 20% is testable, but no stated combination produces a discount above 20% before applying the cap."
+    },
+    {
+      "sourceRef": {
+        "kind": "story"
+      },
+      "reason": "Exact payable totals and discount behavior for shoppers other than Gold and Silver members are unspecified."
+    }
+  ],
+  "meta": {
+    "model": "gpt-6.1-terra",
+    "attempts": 1,
+    "usage": {
+      "promptTokens": 1541,
+      "completionTokens": 6577,
+      "totalTokens": 8118
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "status": "completed",
+  "contractVersion": "0.3.0",
+  "reviewStatus": "proposed",
+  "assessment": "ready",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "minor",
+      "category": "incomplete",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-4" },
+      "quote": "The total discount can never exceed 20%.",
+      "explanation": "The criterion does not say how the discounted amount is rounded. It does not change what is tested, but two implementations could differ by one cent."
+    },
+    {
+      "id": "F-002",
+      "severity": "minor",
+      "category": "untestable",
+      "sourceRef": { "kind": "story" },
+      "quote": "so that I pay the right price",
+      "explanation": "\"The right price\" is a goal, not a verifiable result. The acceptance criteria already make the rules checkable."
+    }
+  ],
+  "questions": [],
+  "assumptions": [],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "Gold member with an order of exactly 100.00",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-1" }],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "The 100.00 threshold separates the 15% and 10% rules, so the case sits on the boundary.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": ["The shopper is a Gold member."],
+      "testData": ["Order amount: 100.00"],
+      "steps": ["Proceed to checkout with the order.", "Inspect the applied discount."],
+      "expectedResult": "A 15% member discount is applied.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "Total discount is capped at 20%",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-4" }],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "The cap is the upper boundary of the total discount.",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": ["The shopper is a Gold member with a coupon."],
+      "testData": ["Order amount: 200.00", "Valid coupon"],
+      "steps": ["Proceed to checkout with the order and the coupon.", "Inspect the total discount."],
+      "expectedResult": "The total discount does not exceed 20%.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [
+    {
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-2" },
+      "reason": "Not covered in this fixture: it only exists to show a review with minor findings."
+    },
+    {
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-3" },
+      "reason": "Not covered in this fixture: it only exists to show a review with minor findings."
+    }
+  ],
+  "meta": { "model": "fixture-model", "attempts": 1 }
+}

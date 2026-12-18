@@ -1,0 +1,206 @@
+# Interfaz web
+
+La interfaz en el navegador del agente QA. Una persona pega una historia de usuario con sus criterios de aceptación, espera la revisión del agente y lee un resultado corto: un veredicto en lenguaje llano, unos pocos números y cuatro vistas. Contesta las preguntas, pide una historia mejorada, resuelve lo que queda abierto y **cierra la historia** para obtener los casos de prueba. Aprueba o rechaza cada propuesta y exporta el resultado.
+
+> Todo lo que devuelve el agente es una **propuesta pendiente de revisión humana**. La aprobación existe solo dentro de la aplicación y en los archivos exportados.
+
+- Idioma de la interfaz: español. Código, identificadores y documentación técnica: inglés (esta guía está en español).
+- Requisitos: [`docs/features/qa-agent-web-app/requirements.es.md`](../docs/features/qa-agent-web-app/requirements.es.md) (W-01 a W-36) y [la cadena](../docs/features/qa-agent-chain/requirements.es.md).
+- Diseño y capas: [`docs/design.md`](docs/design.md). Integración con el servidor: [`integration.md`](../docs/features/qa-agent-web-app/integration.md).
+
+## Arrancar
+
+La forma normal es desde la raíz del repositorio: `npm start` compila todo y sirve la interfaz y la API desde una sola dirección (ver el [README principal](../README.md)). Dentro de `web/`:
+
+```bash
+cd web
+npm install
+npm run dev        # servidor de Vite en http://localhost:5173; reenvía /api al servidor en 127.0.0.1:8787
+```
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo de Vite. Para revisiones reales hace falta el servidor en marcha. Con `?escenarios` en la URL usa respuestas de ejemplo. |
+| `npm test` | Vitest (jsdom): dominio, aplicación, adaptadores, componentes (toda la cadena), accesibilidad (axe) y reglas de arquitectura. |
+| `npm run typecheck` | `tsc --noEmit` estricto. |
+| `npm run build` | Comprueba tipos y genera el paquete de producción en `dist/`, que sirve el servidor. **No contiene datos de ejemplo ni el selector de escenarios.** |
+| `npm run contrast` | Calcula la razón de contraste de cada par de colores del tema y regenera la tabla de `docs/design.md`. |
+| `npm run preview` | Sirve un paquete ya compilado reenviando `/api`. |
+
+## Lo que ve la persona
+
+```
+Revisar -> Responder -> Proponer historia mejorada (mejorar + verificar) -> resolver lo abierto
+   -> Cerrar historia y generar casos        (o, en cualquier momento: Generar casos provisionales)
+```
+
+| Pantalla o vista | Qué muestra |
+| --- | --- |
+| **Entrada** | Título, historia, criterios, contexto, idioma y modelo. Ejemplos y la importación de un archivo están en un desplegable. Aviso permanente de "solo datos sintéticos". |
+| **Procesando** | El paso real ("Paso 1 de 2: redactando la historia mejorada"), el tiempo esperado y un botón para cancelar. |
+| **Cabecera del resultado** | Veredicto en una frase, cuatro números, la acción siguiente ("Siguiente: responder 3 preguntas") y dos botones (copiar preguntas pendientes y exportar). |
+| **Problemas** | Filas compactas ordenadas por severidad. Al abrir una se ven la cita resaltada en el texto, la explicación y su pregunta. Aprobar, rechazar y comentar. |
+| **Preguntas** | Una caja de respuesta por pregunta (hasta 1000 caracteres) y "No aplica". Los problemas mayores o bloqueantes **sin pregunta** aparecen aquí como "Problema sin pregunta". Más "Supuestos por confirmar". |
+| **Historia mejorada** | Veredicto ("2 de 5 problemas resueltos, 1 nuevo, 3 sin resolver"), antes y después por criterio con el motivo de cada cambio, "Sigue sin decidir", y la verificación de cada problema original con su cita. |
+| **Casos de prueba** | Bloqueados hasta cerrar la historia, con la lista de lo que falta. Cuando existen: filas compactas y "Provisional · Depende de: Q-002" donde corresponda. |
+| **Cobertura** | Una sola tabla de criterios, con "Sin prueba" y su motivo. |
+
+### Cómo se llega a los casos
+
+- **Cerrar es un acto humano**; la aplicación solo sugiere cuándo. Excepción, que se puede apagar: cuando una ronda o una verificación termina sin preguntas ni problemas bloqueantes abiertos (y la historia es comprobable y aún no tiene casos), la aplicación **genera los casos sola** como historia cerrada. Se anuncia antes ("Se inició automáticamente porque no quedan preguntas ni problemas abiertos."), se puede cancelar, y se lanza como máximo una vez por resultado: nunca se reintenta sola tras cancelar o fallar.
+- La casilla **"Generar los casos automáticamente cuando no queden preguntas ni problemas abiertos"** está en la pestaña Preguntas, activada por defecto, solo en memoria (al recargar vuelve a estar activada; "Nueva revisión" la conserva). Apagada, la historia espera a que la persona pulse "Cerrar historia y generar casos".
+- Los casos automáticos llevan una nota ("Los casos se generaron automáticamente…") con las respuestas usadas y las limitaciones aceptadas, y la exportación dice "Cierre: automático".
+- Los **hallazgos menores no bloquean el cierre**: si son lo único abierto, la aplicación lo dice y pasan como limitaciones aceptadas.
+
+### Rondas que terminan
+
+Toda solicitud de análisis posterior a la primera ("Revisar de nuevo (ronda N)" y la revisión de la historia mejorada) lleva `round` y `askedQuestions`: el texto de cada pregunta que el agente ya hizo en las rondas completadas (máximo 100, las más recientes, de 500 caracteres cada una). Una ronda cancelada o fallida no suma ninguna, y "Nueva revisión" empieza de cero. "Proponer historia mejorada" es la acción principal de la pestaña Preguntas y "Revisar de nuevo" la secundaria; desde la ronda 3 el diálogo avisa de que cada ronda nueva puede traer observaciones nuevas, sin bloquearla nunca.
+
+## Elegir el modelo
+
+La persona puede elegir qué modelo revisa su historia, dentro de lo que el servidor permite ([requisitos M-06 a M-09](../docs/features/qa-agent-model-choice/requirements.es.md)).
+
+- **La lista** sale de `GET /api/models`, se lee una vez al arrancar y se valida de forma estricta. Si falla (red, estado distinto de 200, no es JSON, forma incorrecta), no hay selector y se usa el modelo del servidor. El formulario nunca la espera. El navegador no decide qué modelos existen.
+- **Dónde vive la elección.** En memoria, en `application/modelChoice.ts`. `null` significa el modelo del servidor. Recargar la página la olvida; "Nueva revisión" la conserva.
+- **Cómo llega a las solicitudes.** Se añade en la frontera del servicio: `model` en cada solicitud de revisión (primera, rondas, historia mejorada, casos) y `original.model` en mejorar y verificar. No se envía nada si no hay elección o es la predeterminada. Un cambio hecho en el resultado afecta solo al paso siguiente; los resultados anteriores conservan su propio `meta.model`.
+- **Pantallas.** El selector "Modelo" de la entrada marca "(predeterminado)" y "(sin validar)" y, si el elegido no se evaluó, una línea lo dice. En "Detalles técnicos" del resultado aparecen "Modelo que respondió" y "Modelo para los próximos pasos". Ambos se ocultan si no hay lista o solo hay un modelo.
+- **Exportación.** Incluye el modelo de cada etapa (análisis, mejora, verificación, casos).
+- **Fallos.** Un modelo que el servidor no lista vuelve como fallo `input_invalid` y la pantalla indica elegir otro o pedir que lo añadan a `QA_AGENT_SELECTABLE_MODELS`.
+
+## Pantalla de fallo
+
+Una pantalla de fallo siempre dice, **antes** del detalle técnico:
+
+| Fila | Ejemplo |
+| --- | --- |
+| **Dónde ocurrió** | "Revisión de la historia, ronda 2" · "Historia mejorada, paso 1 de 2" · "Generación de casos de prueba" |
+| **Qué falló** | quién lo detectó: el servidor rechazó la solicitud, el servicio del modelo, la salida del agente, una respuesta que la aplicación descartó, o no se pudo contactar con el servidor |
+| **Qué hacer** | por código de error. Un rechazo por campos desconocidos se explica como diferencia de versión: detén el servidor y arráncalo con `npm start` |
+
+Luego el tipo, el código y el mensaje técnico. Para `invalid_model_output`, el mensaje nombra hasta 3 reglas que la respuesta incumplió. Código en [`ui/failureGuide.ts`](src/features/review/ui/failureGuide.ts).
+
+## Ejecutar los casos en la web
+
+Hay **dos entradas** para correr casos en un navegador real, sin que nadie escriba el guion ([requisitos X-01 a X-37](../docs/features/qa-agent-web-execution/requirements.md)). Las dos terminan en el mismo diálogo, el mismo controlador y la misma vista «Ejecución»:
+
+| Entrada | Dónde | Qué casos |
+| --- | --- | --- |
+| **Desde la revisión** | Botón **Ejecutar en la web** en la pestaña **Casos de prueba** | Los casos de la sesión que están **aprobados** |
+| **Desde un archivo** | **Ejecutar casos guardados** en la pantalla de inicio | Los casos aprobados de un **JSON o un Markdown** exportado antes por esta herramienta |
+
+**Solo se ejecutan casos aprobados (X-31).** Los pendientes y los rechazados no aparecen en el diálogo. Un caso editado se ejecuta editado. Si no hay ninguno aprobado, el botón sigue a la vista pero desactivado, y debajo dice «Apruebe al menos un caso de prueba para poder ejecutarlo en la web.» También queda desactivado, con su razón, mientras otra ejecución está en curso. No se ofrece si la aplicación no tiene el servicio de ejecución.
+
+**El archivo de casos (X-32).** En **Exportar**, la casilla **«Solo casos aprobados (para ejecutarlos después)»** viene marcada cuando hay algún caso aprobado y explica para qué sirve el archivo; desmarcada, el JSON es la revisión completa (documentación). Las dos exportaciones llevan, por caso, todo lo que el agente necesita para planificar (id, título, precondiciones, datos de prueba, pasos, resultado esperado, fuentes) más la decisión de la revisión; con la casilla marcada no hay ningún caso pendiente ni rechazado.
+
+**Ejecutar casos guardados (X-33 a X-36, X-58 a X-61).**
+
+1. En la pantalla de inicio, bajo los ejemplos y la importación, hay un campo de archivo con su etiqueta («Archivo JSON o Markdown de casos exportados por el Agente QA»; acepta `.json`, `.md` y `.markdown`). Se lee **en el navegador**; no se llama al modelo ni se revisa ninguna historia. El formato se decide por el primer carácter (un archivo que empieza con `{` o `[` es JSON, sea cual sea su nombre) y, si no, por la extensión.
+2. El archivo no es confiable: se rechaza si pesa **más de 1 MB sin leerlo siquiera**. **JSON:** se hace `JSON.parse` dentro de `try/catch`; se valida que sea una exportación de esta herramienta (cabecera con versión de contrato `0.2.0`, `0.3.0` o `0.4.0`, `aiGenerated`, datos sintéticos y la lista de casos) y cada caso aprobado se valida con el esquema `TestCase` del contrato. **Markdown:** un lector tolerante, línea por línea y sin expresiones con retroceso (`domain/savedCasesMarkdown.ts`), lee cada bloque `### TC-001: título` del Markdown que exporta esta herramienta (Fuentes, Técnica, Tipo, Prioridad, Precondiciones, Datos de prueba, Pasos, Resultado esperado, Información faltante, Provisional y Depende de), deshace el escapado del exportador y conserva las «comillas». Lo que falta recibe valores neutros (técnica «Exploratoria», tipo «Positivo», prioridad «Media», fuente «Historia», una razón genérica); un resultado esperado ausente o «desconocido» queda como desconocido con su explicación. Cada caso pasa el mismo esquema `TestCase`. Límites: 200 bloques (los demás se cuentan como no leídos), 100 elementos por lista, 2000 caracteres por campo y 20.000 por línea. Nunca se ejecuta ni se pinta como HTML.
+3. Solo se cargan los casos cuya decisión es **aprobada** (en cualquiera de las dos exportaciones). **Regla del Markdown sin estado:** un bloque que no trae la línea «Estado de la revisión» se carga como aprobado, porque usted decidió subir el archivo, y el resumen dice cuántos fueron («N casos cargados por no tener estado de revisión»). «Pendiente» y «Rechazado» se ignoran. Un bloque que no se puede leer (sin id o título, sin pasos, sobre un límite, id repetido) se omite y el resumen dice cuántos («N bloques no se pudieron leer y se omitieron»); nunca muestra qué contenían. El archivo se descarta: no se guarda en ninguna parte.
+4. La pantalla **Casos guardados** muestra la historia y el modelo que generó los casos (si el archivo los trae; un Markdown los toma de su encabezado), «N aprobados cargados, M ignorados (pendientes o rechazados)», las líneas «Sin estado» y «No se pudo leer» cuando corresponden, la lista, el selector de modelo para planificar (el mismo de la entrada; sin lista usa el del servidor) y **Ejecutar en la web**, que abre el mismo diálogo con esos casos. Cada caso muestra su id, su título, cuántos pasos tiene y un **«Ver el caso»** que despliega precondiciones, datos de prueba, pasos y resultado esperado. La declaración de datos es la misma que ya usa la revisión: `{ classification: "synthetic" }`.
+
+   **Editar un caso antes de ejecutarlo (X-62 a X-65).** Cada caso tiene **Editar**, que abre el mismo editor de la pestaña del creador (título, prioridad, tipo, precondiciones, datos de prueba, pasos, resultado esperado e información faltante; el id no se puede cambiar). Al guardar, el caso muestra la marca **Editado** y la acción **Restaurar el original**; el foco vuelve al botón «Editar» de la fila al cerrar el editor o restaurar. Una edición no válida no se guarda y dice por qué junto al editor: «Falta el título del caso.», «Agregue al menos un paso…», un campo sobre 2000 caracteres o una lista de más de 100 líneas, o un resultado esperado vacío sin información faltante que lo explique. Una edición que no cambia nada deja el caso como estaba. **La versión editada es la que se lista en el diálogo, la que viaja en la solicitud de inicio y la que usan el script y los informes**; el informe JSON trae `edited: true|false` por caso, el de texto dice «Editado por la persona antes de ejecutar: sí» y el script nombra el test «(editado antes de ejecutar)». **Las ediciones viven solo en memoria**, en esta pantalla: nunca se escriben en el archivo y se pierden al recargar o al volver al inicio; la pantalla lo dice («Los cambios solo viven en esta pantalla: no se guardan en el archivo y se pierden al recargar.»). Los datos de prueba escritos en el editor son contenido del caso; los **valores** del diálogo de ejecución siguen sin guardarse en ninguna parte.
+5. Al empezar, la vista «Ejecución» aparece en la misma pantalla, sin pestañas del creador, con el resumen «Origen de los casos: **Casos cargados desde archivo**» (también en el informe JSON, `run.source: "file"`, y en el de texto) y las mismas exportaciones. **Volver** regresa a la entrada con el formulario como estaba; si hay una ejecución en curso, pide confirmación y la cancela. «Nueva revisión» también sale de esta pantalla.
+
+| Problema del archivo | Mensaje (sin repetir su contenido) |
+| --- | --- |
+| Más de 1 MB | «El archivo es demasiado grande (máximo 1 MB)…» |
+| Vacío | «El archivo está vacío.» |
+| No es JSON | «El archivo no es un JSON válido.» |
+| No es de esta herramienta (o un caso aprobado rompe el contrato, o hay ids repetidos) | «El archivo no es una exportación del Agente QA…» |
+| Markdown sin bloques legibles | «El archivo no sigue el formato de exportación en Markdown del Agente QA. Debe tener un encabezado «### TC-001: título» por caso, con sus líneas «Pasos» y «Resultado esperado»…» |
+| Versión no admitida (JSON) | «…una versión que esta pantalla no admite. Versiones admitidas: 0.2.0, 0.3.0, 0.4.0.» |
+| Sin casos | «El archivo no tiene casos de prueba.» |
+| Casos, pero ninguno aprobado | «El archivo tiene N casos, pero ninguno está aprobado…» |
+
+Los esquemas son estrictos en lo que esta pantalla usa (campos obligatorios y valores fijos) y toleran las demás secciones de la exportación completa (hallazgos, preguntas, cierre).
+
+**Qué ve la persona**
+
+1. **El diálogo «Ejecutar en la web».** Empieza con una línea que dice cómo trabaja el agente («El agente decide cómo llegar (menú, buscador, enlaces) a partir de lo que ve en la página») y el **presupuesto de tokens** que el servidor fija para cada ejecución. La dirección: en **modo abierto** (el valor por defecto del servidor) se puede escribir cualquier sitio público con https y la ayuda dice «Puede escribir cualquier sitio público con https. Solo se navega dentro del sitio que escriba.» (y los extras permitidos, si los hay); en **modo lista** trae el primer sitio permitido ya escrito y la lista de sitios permitidos como ayuda; si el servidor no da su configuración, se puede escribir igual y el servidor comprueba. El navegador solo comprueba que la dirección sea completa, que empiece por https:// (http:// solo para un servidor local que el operador listó) y que no lleve usuario ni contraseña; todo lo demás (direcciones internas o privadas, puertos, DNS) lo decide el servidor y su mensaje en español aparece en el diálogo. Un aviso pide ejecutar solo en sitios propios o con permiso de prueba. Siguen los casos aprobados con una casilla cada uno (todos marcados; máximo 20 por ejecución, con mensaje si se pasa), los **datos de prueba** (nombre y valor; máximo 10; el nombre en minúsculas, números y guion bajo, hasta 32 caracteres) y «Mostrar el navegador mientras corre» (activada; la ventana **se abre maximizada** y la página usa toda la ventana, mientras que sin ventana el tamaño es fijo, 1280 x 800). **El valor es texto visible** (campo de texto normal, sin enmascarar, con `autocomplete="off"` y sin corrector), para poder comprobar lo que se escribió; sigue sin guardarse en ningún sitio (más abajo). Dice que el navegador se abre **en la computadora donde corre el servidor**, y repite el aviso de datos sintéticos de la entrada. Los errores se leen junto al campo y el foco va al primero. Un rechazo del servidor (sitio no permitido, ya hay una ejecución) aparece en el diálogo con el texto del servidor.
+2. **La pestaña «Ejecución».** Aparece al empezar y toma el foco. Resumen (origen de los casos, estado, resultado, duración, modelo, **tokens y cuánto del presupuesto se gastó** —y si se agotó—, páginas leídas y cómo salió la exploración), un botón **Cancelar la ejecución** mientras corre, y una fila por caso con su estado escrito (Pendiente, En curso, Pasó, Falló, Bloqueado). No hay una lista de pasos de antemano: el agente mira la página y decide un paso a la vez, así que **los pasos aparecen en vivo a medida que los decide**, cada uno con su estado (En curso, Hecho, Falló, **Rechazado**), una etiqueta que dice a qué sirve (**«Paso N del caso»**, o **«Quitando un aviso»** si solo cierra algo que tapa la página), su descripción y la **razón del agente** en español («Cierro el aviso de ubicación que tapa la página»). Cada caso muestra su avance en vivo (**«Avance: 2 de 4 pasos»**: el paso más alto al que llegó una acción; al terminar con comprobaciones, todos). Rechazado quiere decir que el ejecutor no hizo esa propuesta (una comprobación que no sale del caso, un clic de compra, un paso fuera de orden, una repetición): no cuenta para el veredicto y se explica bajo el paso. Un caso bloqueado dice el motivo y qué se probó por última vez; si el agente **no avanza hacia el caso** (8 acciones seguidas sin llegar a un paso nuevo), lo dice con un aviso claro y conserva los pasos que hizo; uno fallido, lo esperado, lo observado y la captura con texto alternativo. **Cada paso ejecutado (haya funcionado o fallado) muestra una miniatura de la página tal como la dejó** (X-54, X-57): carga de forma diferida, es un botón que se abre en grande con clic o Enter en un diálogo con foco atrapado (se cierra con «Cerrar» o Escape y el foco vuelve a la miniatura), y su texto alternativo dice el paso del caso y el resultado («Paso 2 del caso: Click link «…», resultado hecho»; «Quitando un aviso…» para un obstáculo). Un paso rechazado no tiene imagen; si una imagen no se pudo tomar, el paso dice «Sin imagen» y conserva su resultado. Un aviso recuerda que **las imágenes pueden mostrar los valores de datos de prueba** que se escribieron en la página. El informe JSON y el de texto listan el nombre del archivo de imagen de cada paso (sin la dirección del servidor) y repiten el aviso. El informe JSON y el de texto incluyen a qué paso sirvió cada acción (y su nombre, `action`) y el avance de cada caso. **Persistencia (X-67 a X-72):** una acción `dismiss_overlay` se muestra como **«Cerrando ventana emergente»** (con «Cómo se cerró: …», la estrategia que usó el navegador) y un `scroll` como **«Desplazando la página»**; cuando el agente quiso rendirse y el ejecutor le pidió probar otra vía, aparece una **nota «Intento rechazado»** («Intento rechazado: el agente quiso rendirse y se le pidió probar otra vía. No cuenta como una acción fallida.»), sin imagen y sin el texto técnico en inglés, que sí queda en el informe JSON. Un caso **bloqueado** muestra «Por qué se detuvo: …» con el motivo en español, que lista las formas que se probaron; un producto que el sitio no tiene termina **fallado** (no bloqueado), con lo que se buscó y lo que se vio. Ambos informes incluyen las notas. Se consulta al servidor cada segundo. Cada caso que termina y el final de la ejecución se anuncian por la región `aria-live`.
+3. **Exportar**, al terminar o cancelar: **Descargar script de Playwright** (`ejecucion-AAAA-MM-DD.spec.ts`), **Descargar informe (JSON)** y **(texto)**.
+
+**Dónde dice que todo es una propuesta (AC-X12).** La pestaña, el informe y la descripción del botón lo dicen: *«Cada veredicto queda pendiente de revisión humana. Un caso que falla no es un defecto confirmado…»*.
+
+**Cómo está hecho**
+
+- `domain/execution.ts` (esquemas estrictos de lo que envía el servidor, validación del formulario, textos), `domain/executionExport.ts` (spec e informes), `domain/savedCases.ts` (lectura y validación del archivo de casos guardados, mensajes), `domain/savedCasesMarkdown.ts` (lector del Markdown exportado), `domain/savedCasesEdit.ts` (ediciones en memoria de los casos cargados: validación y límites), `application/run.ts` y `runController.ts` (estados `idle → configuring → starting → running → finished`, consulta cada 1000 ms con el reloj inyectado y abortable; el origen de los casos viaja en la vista, nunca al servidor), `adapters/restRunService.ts` y `fixtureRunService.ts`, y en la UI `RunDialog`, `ExecutionTab`, `runAnnouncements`, `SavedCasesPicker` (el campo de archivo de la entrada) y `SavedCasesScreen`. El puerto es `RunService` (`getConfig`, `startRun`, `getRun`, `cancelRun`, `evidenceUrl`).
+- Todo lo que llega del servidor es **no confiable**: se valida con esquemas estrictos (el resultado, con el del agente) y una respuesta que no encaja se trata como «no entendí», nunca se pinta. Un id que no sean 32 caracteres hexadecimales no llega a formar una dirección.
+- **Tres consultas seguidas fallidas** muestran «Perdí la conexión con el servidor» (la ejecución puede seguir en marcha allí) y un botón **Reintentar** que reanuda la consulta de la misma ejecución. Cancelar pide al servidor que cierre el navegador (hasta 5 s) y conserva los resultados ya obtenidos. «Nueva revisión» cancela y olvida la ejecución; recargar la página avisa si hay una en curso.
+- **El script** lo genera el agente (`exportPlaywrightSpec`, importado con el alias `@agent-spec`, que apunta a `agent/src/execution/spec.ts`: es puro y no usa APIs de Node) **desde la traza** que trae el resultado del servidor (`tracedCasesOf`): solo los pasos que funcionaron más las comprobaciones que el ejecutor aceptó, con la razón del agente como comentario (X-45). Los datos de prueba son lecturas de variables de entorno `TEST_DATA_NOMBRE`: el archivo no contiene ningún valor.
+- Todo lo que llega del servidor sigue siendo **no confiable** y se valida con esquemas estrictos: la forma de la 0.5.0 (pasos con `reason`, estados `running|ok|failed|refused`, límites con `maxActionsPerCase` y `tokenBudget`) **no tolera la anterior**: un servidor viejo se ve como «no entendí» o como configuración no disponible (se puede escribir la dirección igual).
+- **Límites** (los impone el servidor; el formulario los repite): 20 casos, 10 datos de prueba, 25 acciones por caso, 10 s por paso, 30 minutos por ejecución, un presupuesto de tokens por ejecución (400.000 por omisión, que el diálogo muestra) y una ejecución a la vez.
+- **Los valores de los datos de prueba (X-27, X-37)** son texto visible mientras se escriben, y viven solo en el estado del diálogo y en la única solicitud de inicio. En cuanto se envía, se borran del formulario; nunca pasan al estado de la sesión ni del controlador, a los anuncios, a la consola ni a las exportaciones (hay pruebas que buscan un valor centinela en todo eso, también con los casos cargados desde archivo). Si el servidor rechaza el inicio, hay que volver a escribirlos.
+
+**En desarrollo (`?escenarios`)** el servicio de ejecución es una simulación con el reloj inyectado que responde como un servidor en modo abierto (`createFixtureRunService({ clock, mode: "list" })` da el modo lista) y simula un **recorrido adaptativo**: los primeros casos que se seleccionan hacen, en orden, *pasa* (**no encuentra el «×» de una ventana promocional por rol, prueba Escape, quiere rendirse y el ejecutor lo rechaza con una nota, y se recupera con `dismiss_overlay`**; después busca, abre un producto; una comprobación inventada se rechaza y la segunda pasa), *falla* (el producto buscado no existe en el sitio: la comprobación dice lo que se vio y el caso queda fallado, no bloqueado; con una imagen de ejemplo en cada paso ejecutado), *se desvía* (nueve clics válidos que nunca llegan al segundo paso: el ejecutor lo bloquea con «El agente no avanza hacia el caso»), *queda bloqueado cuando se agota el presupuesto* (su presupuesto simulado es de 60.000 tokens) y el resto *bloqueado por el mismo presupuesto*. Los pasos aparecen uno a uno con su razón. Cancelar a mitad congela la simulación y deja el caso en curso como bloqueado. Una ejecución de 5 casos dura unos 25 s. Un servidor antiguo que no envía `openMode` se trata como lista.
+
+## Escenarios de desarrollo
+
+Los datos de ejemplo y el selector son una herramienta de desarrollo: solo existen en una ejecución `npm run dev` abierta con `?escenarios` (por ejemplo `http://localhost:5173/?escenarios`). Sin esa marca, y en toda compilación de producción, la aplicación usa el servidor real. Aparece **"Escenario de prueba (solo desarrollo)"** y el selector elige qué respuesta de ejemplo contesta la **próxima** revisión, sea cual sea la historia escrita, sin llamar al servidor (tras 3 s simulados). Mientras se usan, se muestra el aviso "Modo demostración".
+
+| Escenario | Devuelve |
+| --- | --- |
+| `completed-rich` (por defecto) | Revisión completa: 5 hallazgos, 5 preguntas, 1 supuesto, 17 casos y 3 brechas. Tres hallazgos sin pregunta, así que Preguntas muestra 8 elementos. Va bien con el ejemplo "Descuentos automáticos". |
+| `completed-es` | Revisión en español de la historia ambigua de inicio de sesión: 7 hallazgos, 4 casos. Va bien con "Inicio de sesión". |
+| `completed-unknown-expected` | Casos límite: resultado esperado desconocido, citas con diferencias de mayúsculas o comillas, una cita ausente, un criterio sin cubrir. Importa `src/fixtures/stories/login-quote-variants.json`. |
+| `completed-minor-only` | Dos observaciones menores, sin preguntas: la historia está lista para cerrar y los casos se generan solos. |
+| `completed-major-no-question` | Un problema mayor sin pregunta: aparece como "Problema sin pregunta" y responderlo habilita "Proponer historia mejorada". |
+| `chain-verify-failed` | La mejora se escribe pero la verificación falla: queda "No verificada" con reintento. |
+| `chain-blocked-answer` | La mejora se bloquea (una credencial en una respuesta): no se envía nada. |
+| `not-testable` | Valoración `not_testable`, sin casos. |
+| `blocked-credentials`, `blocked-authorization` | Bloqueos de la puerta. |
+| `failed-retryable`, `failed-permanent` | Fallos con y sin "Reintentar". |
+| `invalid-contract` | Una respuesta que viola el contrato: se muestra como fallo, nunca como resultado. |
+| `service-unreachable` | La llamada se rechaza como un error de red. |
+| `hang` | Nunca responde: sirve para probar cancelar y la parada a los 7 minutos. |
+
+Los datos están en `src/fixtures` y son solo sintéticos.
+
+## Estructura
+
+```
+web/
+  src/
+    main.tsx, App.tsx, styles.css    entrada, raíz de composición, CSS plano con tokens de color
+    devFlags.ts, devFixtures.ts      la regla ?escenarios; devFixtures es null en producción
+    features/review/
+      index.ts                       API pública; la UI solo importa de aquí
+      domain/                        lógica pura: validación, citas, estado de revisión, preguntas,
+                                     aclaraciones, rondas, cadena y cierre, exportación, etiquetas
+      application/                   puertos, validación de contrato, estado de sesión y controlador
+      adapters/                      servicio REST, lista de modelos REST, ejecución REST, versiones de ejemplo, reloj
+      ui/                            componentes de React, finos sobre el dominio
+    fixtures/                        historias y respuestas de ejemplo (solo desarrollo)
+    test/                            reloj falso, constructores, arnés y pruebas de arquitectura
+  scripts/contrast.mjs               cálculo de contraste
+  docs/design.md                     diseño, tokens y tabla de contraste
+```
+
+**Regla de dependencias** (la comprueba `src/test/architecture.test.ts`): `domain` solo importa el contrato; `application` importa `domain`; los adaptadores solo importan los puertos; la UI importa el barril. Ningún archivo pinta HTML desde cadenas ni toca el almacenamiento del navegador, y solo el adaptador REST llama a la red.
+
+El contrato **no se copia**: se importa del agente con el alias `@contract` (`tsconfig.json` y `vite.config.ts`, apuntando a `../agent/src/contract/index.ts`). El único otro archivo del agente que se importa es el exportador del script de Playwright, con `@agent-spec`. El navegador valida cada respuesta antes de mostrar nada.
+
+## Comportamiento que conviene conocer
+
+- **Límites provisionales.** Los de entrada (`INPUT_LIMITS` en `domain/input.ts`: título 200, historia 2000, criterio 500, 20 criterios, contexto 4000) y la espera máxima de 7 minutos (`MAX_WAIT_MS`). Las respuestas de las rondas no se miden con los 4000 del campo de contexto, solo con un techo técnico de 50.000 caracteres.
+- **La primera revisión no devuelve casos.** La pestaña Casos de prueba queda bloqueada hasta cerrar la historia. Cancelar cualquier paso devuelve al resultado anterior intacto. Si la verificación falla, la historia mejorada se conserva como "No verificada". Generar casos de nuevo los reemplaza (los nuevos empiezan pendientes) y la aplicación avisa antes si ya se habían revisado.
+- **Solo datos sintéticos.** Los archivos importados deben declarar `synthetic`.
+- **No se guarda nada.** Ni en el servidor, ni en `localStorage`, `sessionStorage`, IndexedDB o cookies. Al recargar o cerrar se pierde la revisión; el navegador avisa antes si hay trabajo sin exportar.
+- **Cancelar** cierra la solicitud y el servidor aborta la llamada a ICA. Es de mejor esfuerzo, por eso la interfaz sigue diciendo que la solicitud puede terminar en el servidor.
+- **Los archivos exportados** se generan en el navegador y pueden contener el texto de la historia.
+- **Resaltado de citas.** Tolera diferencias de mayúsculas, espacios y comillas, pero no de tildes ni composición Unicode. Si no encuentra la cita, lo dice en lugar de resaltar.
+
+## Accesibilidad
+
+La interfaz usa controles nativos, anillos de foco visibles, un enlace para saltar al contenido, regiones, un único `h1`, foco en un encabezado en cada cambio de estado, pestañas WAI-ARIA con teclado completo, diálogos modales que atrapan y devuelven el foco, una región `aria-live` solo para cambios relevantes, y texto junto a todo estado con color. El tema es **claro y corporativo, basado en la marca Bluetab** (índigo y naranja sobre blanco y gris neutro): minimalista, plano, sin vidrio, desenfoque, brillos, degradados ni sombras decorativas (solo el diálogo lleva una sombra sutil). Paleta: página `#f5f6fa`, superficies blancas con borde de 1 px `#d9dce6`, texto `#1b1b2f`, texto secundario `#5b5f73`, primario índigo `#2a2a8c` (botón sólido, enlaces, pestaña activa con subrayado de 2 px, anillo de foco de 2 px con halo blanco) y naranja `#e4481c` solo como marca decorativa sin texto en el encabezado (el naranja sobre blanco da 4,0:1 y no llega a 4,5:1). Los colores semánticos son sobrios (éxito verde `#1e6b3a`, aviso ámbar-café `#7a4b00`, peligro rojo `#a4262c`, información azul `#24508f`, cada uno sobre su tinte suave) y todo estado se dice con palabras, nunca solo con color. Toda la paleta vive en los tokens `:root` de `src/styles.css` (el resto usa `var(--token)`, y `theme.test.ts` lo verifica); el detalle y la tabla de contraste están en `docs/design.md`. El tema cumple WCAG AA calculado desde los tokens (`npm run contrast`: texto ≥ 4,5:1, bordes de controles y foco ≥ 3:1), con variantes para `prefers-contrast: more`, `forced-colors` y `prefers-reduced-motion`.
+
+`npm test` ejecuta axe sobre cada pestaña, una fila expandida y todos los diálogos, y pruebas de flujo solo con teclado.
+
+**Lo que no se puede comprobar en jsdom y hay que revisar a mano antes de confiar en ello:**
+
+- El **contraste real** en pantalla (el cálculo parte de los tokens, no de una medición), incluidos `prefers-contrast: more` y `forced-colors`.
+- La **calidad visual** de la pestaña de casos desbloqueada, la tabla de cobertura y las etiquetas "Provisional", que solo se revisaron leyendo el CSS.
+- Si la pestaña de historia mejorada **se entiende en diez segundos** (AC-C7): lo comprueba una persona.
+- El comportamiento con **lectores de pantalla** (VoiceOver, NVDA, JAWS).
+- El **portapapeles** y las **descargas** en navegadores reales, y el tiempo de pintado de 20 o más casos.

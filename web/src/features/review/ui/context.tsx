@@ -1,0 +1,69 @@
+import { createContext, useContext, useSyncExternalStore } from "react";
+import {
+  initialRunState,
+  type Clock,
+  type ModelChoice,
+  type ModelChoiceState,
+  type RunController,
+  type RunService,
+  type RunState,
+  type ScenarioStore,
+  type SessionController,
+  type SessionState,
+} from "../index";
+
+export interface SessionApi {
+  readonly controller: SessionController;
+  readonly clock: Clock;
+  /** The model of the session. The controller reads it when a step starts; the UI reads and changes it. */
+  readonly modelChoice: ModelChoice;
+  /** The developer scenario store, or `null` when the selector is not available. */
+  readonly scenarioStore: ScenarioStore | null;
+  /** True while reviews come from fixtures, so the interface must say they are examples. */
+  readonly simulated: boolean;
+  /** The web execution of cases, or `null` when no run service is wired: then the action is not offered. */
+  readonly runs: RunApi | null;
+}
+
+export interface RunApi {
+  readonly controller: RunController;
+  readonly service: RunService;
+}
+
+export const SessionApiContext = createContext<SessionApi | null>(null);
+
+/** Announces a message in the page's polite live region. */
+export const AnnounceContext = createContext<(message: string) => void>(() => undefined);
+
+export function useSessionApi(): SessionApi {
+  const api = useContext(SessionApiContext);
+  if (api === null) {
+    throw new Error("useSessionApi must be used inside the session provider.");
+  }
+  return api;
+}
+
+export function useSessionState(): SessionState {
+  const { controller } = useSessionApi();
+  return useSyncExternalStore(controller.subscribe, controller.getState);
+}
+
+const NEVER_SUBSCRIBES = () => () => undefined;
+const IDLE_RUN = () => initialRunState;
+
+/** The state of the web execution. Idle when no run service is wired. */
+export function useRunState(): RunState {
+  const { runs } = useSessionApi();
+  return useSyncExternalStore(runs === null ? NEVER_SUBSCRIBES : runs.controller.subscribe, runs === null ? IDLE_RUN : runs.controller.getState);
+}
+
+export function useAnnounce(): (message: string) => void {
+  return useContext(AnnounceContext);
+}
+
+/** The model catalog and the chosen model, re-rendering when either changes. */
+export function useModelChoice(): ModelChoiceState & { readonly select: (id: string) => void } {
+  const { modelChoice } = useSessionApi();
+  const state = useSyncExternalStore(modelChoice.subscribe, modelChoice.getState);
+  return { ...state, select: modelChoice.select };
+}

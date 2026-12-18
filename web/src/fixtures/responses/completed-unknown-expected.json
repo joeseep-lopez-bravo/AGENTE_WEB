@@ -1,0 +1,130 @@
+{
+  "status": "completed",
+  "contractVersion": "0.2.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "major",
+      "category": "untestable",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-1" },
+      "quote": "EL SISTEMA DEBE RESPONDER RÁPIDO AL INICIAR SESIÓN.",
+      "explanation": "«Rápido» no tiene un umbral medible. La cita difiere del texto original solo en mayúsculas.",
+      "question": "¿Cuál es el tiempo máximo de respuesta aceptable?"
+    },
+    {
+      "id": "F-002",
+      "severity": "major",
+      "category": "ambiguity",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-2" },
+      "quote": "Tras varios intentos fallidos la cuenta se bloquea.",
+      "explanation": "«Varios» no define el número de intentos. La cita difiere del texto original en espacios y saltos de línea.",
+      "question": "¿Cuántos intentos fallidos provocan el bloqueo?"
+    },
+    {
+      "id": "F-003",
+      "severity": "minor",
+      "category": "ambiguity",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-3" },
+      "quote": "La sesión expira después de “30 minutos” de inactividad.",
+      "explanation": "No se define qué cuenta como actividad. La cita usa comillas tipográficas y el original comillas rectas.",
+      "question": "¿Qué acciones del usuario reinician el contador de inactividad?"
+    },
+    {
+      "id": "F-004",
+      "severity": "blocker",
+      "category": "inconsistency",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-2" },
+      "quote": "La cuenta se desbloquea automáticamente tras 15 minutos.",
+      "explanation": "Esta cita no aparece en el texto enviado. La interfaz debe indicarlo en lugar de resaltar algo incorrecto."
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "text": "¿Qué resultado se espera cuando la sesión expira con una operación en curso?",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-3" }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A-001",
+      "statement": "El contador de inactividad se reinicia con cualquier petición del usuario al servidor.",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-3" }
+    }
+  ],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "La cuenta se bloquea tras repetidos intentos fallidos",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-2" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "El criterio describe un comportamiento observable que se verifica directamente.",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": ["Existe un usuario registrado y activo."],
+      "testData": ["Usuario válido", "Contraseña incorrecta"],
+      "steps": [
+        "Abrir la pantalla de inicio de sesión.",
+        "Enviar la contraseña incorrecta varias veces seguidas."
+      ],
+      "expectedResult": "La cuenta queda bloqueada y no permite iniciar sesión.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "La sesión expira tras la inactividad definida",
+      "sourceRefs": [
+        { "kind": "story" },
+        { "kind": "acceptance_criterion", "id": "AC-3" }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "El límite de 30 minutos es un valor frontera que conviene probar a ambos lados.",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": ["Hay una sesión iniciada."],
+      "testData": ["29 minutos de inactividad", "30 minutos de inactividad"],
+      "steps": [
+        "Iniciar sesión.",
+        "Permanecer inactivo exactamente 30 minutos.",
+        "Intentar acceder a un recurso protegido."
+      ],
+      "expectedResult": null,
+      "missingInformation": [
+        "No se define si la sesión ya está expirada a los 30 minutos exactos.",
+        "No se define qué ve el usuario al expirar la sesión."
+      ],
+      "assumptionIds": ["A-001"],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-003",
+      "title": "El inicio de sesión con credenciales válidas da acceso a la cuenta",
+      "sourceRefs": [{ "kind": "story" }],
+      "technique": "equivalence_partitioning",
+      "techniqueRationale": "Partición válida de credenciales: representa el flujo principal de la historia.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Existe un usuario registrado y activo."],
+      "testData": ["Usuario válido", "Contraseña correcta"],
+      "steps": ["Abrir la pantalla de inicio de sesión.", "Enviar las credenciales válidas."],
+      "expectedResult": "El usuario accede a su cuenta.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [
+    {
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-4" },
+      "reason": "Contradice AC-3. No se puede escribir un caso con resultado esperado fiable hasta resolver la contradicción."
+    }
+  ],
+  "meta": {
+    "model": "fixture-model",
+    "attempts": 1
+  }
+}

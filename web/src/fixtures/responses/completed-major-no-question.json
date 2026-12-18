@@ -1,0 +1,59 @@
+{
+  "status": "completed",
+  "contractVersion": "0.3.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "major",
+      "category": "missing_rule",
+      "sourceRef": { "kind": "story" },
+      "quote": "I want discounts applied automatically at checkout",
+      "explanation": "The story does not say what happens when a coupon becomes available at checkout after the member discount was already applied: whether the discounts are recalculated, in which order they apply and what the final total is. Without that rule the combined result cannot be tested."
+    }
+  ],
+  "questions": [],
+  "assumptions": [],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "Gold member with an order of exactly 100.00",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-1" }],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "The 100.00 threshold separates the 15% and 10% rules, so the case sits on the boundary.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": ["The shopper is a Gold member."],
+      "testData": ["Order amount: 100.00"],
+      "steps": ["Proceed to checkout with the order.", "Inspect the applied discount."],
+      "expectedResult": "A 15% member discount is applied.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "Silver member with an order below 100.00",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-2" }],
+      "technique": "equivalence_partitioning",
+      "techniqueRationale": "Orders below 100.00 form the partition where Silver members get no discount.",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": ["The shopper is a Silver member."],
+      "testData": ["Order amount: 60.00"],
+      "steps": ["Proceed to checkout with the order.", "Inspect the applied discount."],
+      "expectedResult": "No discount is applied.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [
+    {
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-3" },
+      "reason": "Not covered: the combined behavior of a coupon and a member discount depends on the rule the finding says is missing."
+    }
+  ],
+  "meta": { "model": "fixture-model", "attempts": 1 }
+}

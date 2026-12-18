@@ -1,0 +1,46 @@
+{
+  "status": "completed",
+  "contractVersion": "0.2.0",
+  "reviewStatus": "proposed",
+  "assessment": "not_testable",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": {
+        "kind": "story"
+      },
+      "quote": "As a user, I want to export my transactions to a file, so that I can keep my records.",
+      "explanation": "No acceptance criteria are provided to define a verifiable export outcome."
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "text": "What measurable acceptance criteria should define the transaction selection, file format, export result and error handling?",
+      "sourceRef": {
+        "kind": "story"
+      }
+    }
+  ],
+  "assumptions": [],
+  "testCases": [],
+  "coverageGaps": [
+    {
+      "sourceRef": {
+        "kind": "story"
+      },
+      "reason": "No acceptance criteria are provided, so no test cases can be derived."
+    }
+  ],
+  "meta": {
+    "model": "gpt-6.1-terra",
+    "attempts": 1,
+    "usage": {
+      "promptTokens": 1390,
+      "completionTokens": 310,
+      "totalTokens": 1700
+    }
+  }
+}

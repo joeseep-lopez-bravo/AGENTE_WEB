@@ -1,0 +1,9 @@
+{
+  "title": "Export transactions",
+  "story": "As a user, I want to export my transactions to a file, so that I can keep my records.",
+  "acceptanceCriteria": [],
+  "language": "en",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}

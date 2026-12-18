@@ -1,0 +1,337 @@
+{
+  "status": "completed",
+  "contractVersion": "0.2.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "major",
+      "category": "untestable",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-1"
+      },
+      "quote": "El sistema debe responder rápido al iniciar sesión.",
+      "explanation": "«Rápido» es subjetivo y no tiene un umbral medible (tiempo máximo, percentil, condiciones de carga). No se puede definir un resultado esperado verificable.",
+      "question": "¿Cuál es el tiempo de respuesta máximo aceptable para el inicio de sesión (por ejemplo, en segundos y percentil) y bajo qué condiciones de carga se mide?"
+    },
+    {
+      "id": "F-002",
+      "severity": "major",
+      "category": "ambiguity",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-2"
+      },
+      "quote": "Tras varios intentos fallidos la cuenta se bloquea.",
+      "explanation": "«Varios» no define el número de intentos fallidos que provoca el bloqueo. Tampoco se indica si los intentos deben ser consecutivos o estar dentro de una ventana de tiempo. Sin ese dato no es posible diseñar casos de valor límite.",
+      "question": "¿Cuántos intentos fallidos exactamente provocan el bloqueo, deben ser consecutivos y existe una ventana de tiempo?"
+    },
+    {
+      "id": "F-003",
+      "severity": "major",
+      "category": "missing_rule",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-2"
+      },
+      "quote": "la cuenta se bloquea",
+      "explanation": "No se indica la duración del bloqueo, cómo se desbloquea la cuenta (automático, soporte, recuperación de contraseña), ni qué mensaje o aviso recibe el usuario.",
+      "question": "¿Cuánto dura el bloqueo, cómo se desbloquea la cuenta y qué mensaje se muestra al usuario bloqueado?"
+    },
+    {
+      "id": "F-004",
+      "severity": "major",
+      "category": "ambiguity",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      },
+      "quote": "La sesión expira después de 30 minutos de inactividad.",
+      "explanation": "No se define qué se considera actividad (clics, peticiones al servidor, movimiento del ratón). No queda claro si con exactamente 30 minutos la sesión ya está expirada. Tampoco se indica qué ve el usuario al expirar la sesión.",
+      "question": "¿Qué acciones cuentan como actividad, qué ocurre exactamente al cumplirse los 30 minutos (¿expira en ese instante o después?) y qué se muestra al usuario cuando la sesión expira?"
+    },
+    {
+      "id": "F-005",
+      "severity": "blocker",
+      "category": "inconsistency",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      },
+      "quote": "La sesión nunca debe expirar mientras el usuario esté conectado.",
+      "explanation": "Contradice AC-3, que establece que la sesión expira tras 30 minutos de inactividad. Si un usuario está conectado pero inactivo, ambos criterios exigen resultados opuestos. Además, «conectado» no está definido y «nunca» no es verificable en la práctica.",
+      "question": "¿Cuál es la regla vigente: expiración a los 30 minutos de inactividad (AC-3) o sesión sin expiración mientras el usuario esté conectado (AC-4)? Si ambas aplican, ¿qué significa «conectado» (actividad reciente, pestaña abierta)?"
+    },
+    {
+      "id": "F-006",
+      "severity": "minor",
+      "category": "ambiguity",
+      "sourceRef": {
+        "kind": "story"
+      },
+      "quote": "quiero iniciar sesión rápido y de forma segura",
+      "explanation": "«Rápido» y «seguro» son términos subjetivos. Los criterios de aceptación solo concretan parcialmente la seguridad (bloqueo y expiración) y no incluyen requisitos de contraseña, transporte ni otros controles.",
+      "question": "¿Qué requisitos concretos de seguridad y rendimiento debe cumplir el inicio de sesión además de los criterios AC-1 a AC-4?"
+    },
+    {
+      "id": "F-007",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": {
+        "kind": "story"
+      },
+      "quote": "para acceder a mi cuenta",
+      "explanation": "Ningún criterio describe el flujo principal (credenciales válidas), el manejo de credenciales inválidas, los mensajes de error ni los campos obligatorios. Falta el comportamiento básico del inicio de sesión.",
+      "question": "¿Cuáles son las reglas y los mensajes para el inicio de sesión con credenciales válidas, credenciales inválidas y campos vacíos?"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "text": "¿Cuál es el tiempo de respuesta máximo aceptable para el inicio de sesión y bajo qué condiciones se mide?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-1"
+      }
+    },
+    {
+      "id": "Q-002",
+      "text": "¿Cuántos intentos fallidos provocan el bloqueo, deben ser consecutivos y dentro de qué ventana de tiempo?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-2"
+      }
+    },
+    {
+      "id": "Q-003",
+      "text": "¿Cuánto dura el bloqueo, cómo se desbloquea la cuenta y qué mensaje se muestra?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-2"
+      }
+    },
+    {
+      "id": "Q-004",
+      "text": "¿Qué se considera actividad, qué ocurre con exactamente 30 minutos de inactividad y qué se muestra al expirar la sesión?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      }
+    },
+    {
+      "id": "Q-005",
+      "text": "¿Cómo se resuelve la contradicción entre AC-3 y AC-4 y qué significa «conectado»?",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      }
+    },
+    {
+      "id": "Q-006",
+      "text": "¿Cuáles son las reglas y los mensajes del flujo principal de inicio de sesión y del manejo de credenciales inválidas?",
+      "sourceRef": {
+        "kind": "story"
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A-001",
+      "statement": "Se asume que la inactividad se mide desde la última interacción del usuario con el sistema (por ejemplo, la última petición realizada) y que la sesión expirada implica que el usuario ya no tiene acceso autenticado.",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-3"
+      }
+    },
+    {
+      "id": "A-002",
+      "statement": "Para los casos de AC-3 se asume que la regla de 30 minutos de inactividad prevalece sobre AC-4, que contradice esa regla. Los casos deben revalidarse cuando se resuelva la contradicción.",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      }
+    },
+    {
+      "id": "A-003",
+      "statement": "Se asume que existe una cuenta de prueba activa con credenciales válidas conocidas y que un bloqueo previo puede prepararse en el entorno de pruebas.",
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-2"
+      }
+    }
+  ],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "La sesión sigue activa tras 29 minutos de inactividad",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "AC-3 define un límite numérico (30 minutos). Se prueba un valor justo por debajo del límite para verificar que la sesión no expira antes de tiempo.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "Existe una cuenta activa con credenciales válidas",
+        "El usuario ha iniciado sesión correctamente"
+      ],
+      "testData": [
+        "Tiempo de inactividad: 29 minutos"
+      ],
+      "steps": [
+        "Iniciar sesión con credenciales válidas.",
+        "No realizar ninguna interacción durante 29 minutos.",
+        "Intentar acceder a una funcionalidad que requiera sesión."
+      ],
+      "expectedResult": "La sesión sigue activa y el usuario accede a la funcionalidad sin necesidad de volver a autenticarse.",
+      "missingInformation": [
+        "Definición exacta de actividad e inactividad",
+        "Contradicción pendiente con AC-4"
+      ],
+      "assumptionIds": [
+        "A-001",
+        "A-002"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "La sesión expira tras 31 minutos de inactividad",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-3"
+        }
+      ],
+      "technique": "boundary_value_analysis",
+      "techniqueRationale": "Se prueba un valor justo por encima del límite de 30 minutos, donde AC-3 exige claramente la expiración. El valor exacto de 30 minutos no se prueba porque el criterio no determina su resultado.",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": [
+        "Existe una cuenta activa con credenciales válidas",
+        "El usuario ha iniciado sesión correctamente"
+      ],
+      "testData": [
+        "Tiempo de inactividad: 31 minutos"
+      ],
+      "steps": [
+        "Iniciar sesión con credenciales válidas.",
+        "No realizar ninguna interacción durante 31 minutos.",
+        "Intentar acceder a una funcionalidad que requiera sesión."
+      ],
+      "expectedResult": "La sesión ha expirado y el usuario ya no tiene acceso autenticado a la funcionalidad.",
+      "missingInformation": [
+        "Mensaje o pantalla mostrada al expirar la sesión",
+        "Comportamiento exacto con 30 minutos",
+        "Contradicción pendiente con AC-4"
+      ],
+      "assumptionIds": [
+        "A-001",
+        "A-002"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-003",
+      "title": "La cuenta se bloquea tras intentos fallidos repetidos",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-2 describe un comportamiento (bloqueo tras fallos) sin estructura numérica definida. Por eso no se puede aplicar análisis de valores límite y se verifica el comportamiento general, registrando en qué intento se produce el bloqueo.",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": [
+        "Existe una cuenta activa y no bloqueada con credenciales válidas conocidas"
+      ],
+      "testData": [
+        "Usuario: cuenta de prueba válida",
+        "Contraseña: valor incorrecto, por ejemplo «Incorrecta-123»",
+        "Intentos fallidos consecutivos repetidos hasta que el sistema bloquee la cuenta"
+      ],
+      "steps": [
+        "Intentar iniciar sesión con el usuario válido y una contraseña incorrecta.",
+        "Repetir el intento fallido de forma consecutiva, registrando el número de intento, hasta que el sistema indique el bloqueo.",
+        "Registrar en qué intento se produjo el bloqueo y el mensaje mostrado."
+      ],
+      "expectedResult": "Tras los intentos fallidos repetidos la cuenta queda bloqueada.",
+      "missingInformation": [
+        "Número exacto de intentos que provoca el bloqueo",
+        "Si los intentos deben ser consecutivos o estar en una ventana de tiempo",
+        "Mensaje mostrado al usuario"
+      ],
+      "assumptionIds": [
+        "A-003"
+      ],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-004",
+      "title": "Una cuenta bloqueada rechaza el inicio de sesión con credenciales correctas",
+      "sourceRefs": [
+        {
+          "kind": "acceptance_criterion",
+          "id": "AC-2"
+        }
+      ],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "Que la cuenta se bloquee implica que no se puede acceder con ella. Se verifica ese efecto, distinto de la activación del bloqueo, de forma independiente.",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": [
+        "Existe una cuenta en estado bloqueado, preparada en el entorno de pruebas"
+      ],
+      "testData": [
+        "Usuario: cuenta bloqueada",
+        "Contraseña: la contraseña correcta de la cuenta"
+      ],
+      "steps": [
+        "Ir a la pantalla de inicio de sesión.",
+        "Introducir el usuario de la cuenta bloqueada y su contraseña correcta.",
+        "Enviar el formulario."
+      ],
+      "expectedResult": "El sistema no permite el acceso a la cuenta bloqueada y no se inicia sesión.",
+      "missingInformation": [
+        "Mensaje mostrado al usuario bloqueado",
+        "Duración del bloqueo y mecanismo de desbloqueo"
+      ],
+      "assumptionIds": [
+        "A-003"
+      ],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [
+    {
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-1"
+      },
+      "reason": "«Rápido» es subjetivo y no tiene un umbral medible, por lo que no se puede determinar un resultado esperado verificable. Se necesita un tiempo de respuesta máximo definido."
+    },
+    {
+      "sourceRef": {
+        "kind": "acceptance_criterion",
+        "id": "AC-4"
+      },
+      "reason": "Contradice AC-3 (expiración a los 30 minutos de inactividad) y usa términos no definidos («nunca», «conectado»). No se puede escribir un caso con resultado esperado fiable hasta que se resuelva la contradicción."
+    }
+  ],
+  "meta": {
+    "model": "claude-sonnet-5-5",
+    "attempts": 1,
+    "usage": {
+      "promptTokens": 2059,
+      "completionTokens": 6981,
+      "totalTokens": 9040
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "status": "failed",
+  "contractVersion": "0.2.0",
+  "error": {
+    "code": "ica_bad_request",
+    "message": "The model service rejected the request as malformed.",
+    "retryable": false
+  }
+}

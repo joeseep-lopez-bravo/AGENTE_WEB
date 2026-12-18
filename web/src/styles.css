@@ -1,0 +1,1419 @@
+/*
+ * Corporate light theme, based on the Bluetab brand (indigo and orange on white and cool grey): minimalist, flat and
+ * calm. No glass, blur, glow, gradient or decorative shadow; the only elevation is the dialog's. This file is the
+ * single source of truth for colour: every colour value lives in the :root blocks below and the rest of the
+ * stylesheet only uses var(--token) (a test enforces it). Every foreground/background pair is checked numerically by
+ * scripts/contrast.mjs (WCAG 2.x: text >= 4.5:1, borders, controls and focus >= 3:1); jsdom cannot measure contrast.
+ * No state is conveyed by colour alone: every chip, notice and button says its meaning in words.
+ *
+ * Palette (token -> value)
+ *   Neutrals      --color-bg #f5f6fa (page) / --color-surface #ffffff (panels, header, dialog, fields)
+ *                 --color-surface-nested #f8f9fc (rows) / --color-neutral-bg #eef0f6 (chips, hover, table head)
+ *                 --color-text #1b1b2f / --color-muted #5b5f73 / --color-placeholder #6b6f82
+ *                 --color-border #d9dce6 (decorative) / --color-border-strong #7f8499 (controls, >= 3:1)
+ *   Brand         --color-primary #2a2a8c (indigo: primary button, links, active tab, focus ring)
+ *                 --color-primary-hover #1e1e70 / --color-orange #e4481c (non-text accent only: the header mark)
+ *   Semantic      success #1e6b3a on #e7f3ec / warning #7a4b00 on #fdf1d6 / danger #a4262c on #fcebec / info #24508f on #e8eefa
+ *   Focus         2px indigo outline, 2px offset filled with a white halo
+ * Orange text on white is 4.0:1 and fails 4.5:1, so orange is decoration only and carries no text.
+ */
+:root {
+  color-scheme: light;
+
+  /* Base */
+  --color-bg: #f5f6fa;
+  --color-text: #1b1b2f;
+  --color-muted: #5b5f73;
+  --color-brand: #2a2a8c;
+  --color-link: #2a2a8c;
+  --color-placeholder: #6b6f82;
+
+  /* Surfaces: opaque, flat, one level of grey for rows inside a panel */
+  --color-surface: #ffffff;
+  --color-surface-nested: #f8f9fc;
+  --color-surface-solid: #ffffff;
+  --color-header-bg: #ffffff;
+  --color-neutral-bg: #eef0f6;
+  --color-field-bg: #ffffff;
+  --color-disabled-bg: #f0f1f5;
+  --color-scrim: rgba(27, 27, 47, 0.5);
+
+  /* Borders: the subtle one is decoration, the strong one identifies controls (>= 3:1) */
+  --color-border: #d9dce6;
+  --color-border-strong: #7f8499;
+
+  /* Brand: indigo for action and emphasis; orange only as a non-text accent */
+  --color-primary: #2a2a8c;
+  --color-primary-hover: #1e1e70;
+  --color-primary-text: #ffffff;
+  --color-accent: #2a2a8c;
+  --color-orange: #e4481c;
+
+  /* Semantic colours for light backgrounds, desaturated: the text colour doubles as the border and marker colour */
+  --color-success: #1e6b3a;
+  --color-success-bg: #e7f3ec;
+  --color-warning: #7a4b00;
+  --color-warning-bg: #fdf1d6;
+  --color-danger: #a4262c;
+  --color-danger-bg: #fcebec;
+  --color-info: #24508f;
+  --color-info-bg: #e8eefa;
+
+  /* Search highlight (also bold and underlined) */
+  --color-mark-bg: #ffe58a;
+  --color-mark-text: #1b1b2f;
+
+  /* Focus: an indigo ring separated from any surface by a white halo */
+  --color-focus: #2a2a8c;
+  --color-focus-halo: #ffffff;
+
+  /* Elevation: the dialog only */
+  --shadow-dialog: 0 8px 24px rgba(27, 27, 47, 0.18);
+
+  /* Shape and rhythm */
+  --radius-card: 8px;
+  --radius-field: 6px;
+  --radius-small: 4px;
+  --radius-pill: 999px;
+  --space: 1rem;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--color-bg);
+  min-height: 100%;
+  scrollbar-color: var(--color-border-strong) var(--color-bg);
+}
+
+body {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+::selection {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5 {
+  line-height: 1.25;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+p {
+  margin: 0 0 0.75rem;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+a {
+  color: var(--color-link);
+}
+
+/* An indigo ring; the white halo fills the 2px gap so the ring is separated from any surface */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-halo);
+}
+
+h2[tabindex="-1"]:focus,
+main[tabindex="-1"]:focus,
+.dialog[tabindex="-1"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-field);
+  z-index: 100;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Page frame: a white bar with a hairline, the brand text and one small orange mark */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space);
+  padding: 0.75rem 2rem;
+  background: var(--color-header-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+  color: var(--color-brand);
+}
+
+.app-title::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-orange);
+}
+
+.app-subtitle {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.app-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.app-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1rem 2rem 2rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.screen-heading {
+  font-size: 1.5rem;
+  margin-bottom: var(--space);
+}
+
+.section-title {
+  font-size: 1.2rem;
+}
+
+.panel-title {
+  font-size: 1.05rem;
+}
+
+.panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space);
+  margin-bottom: var(--space);
+}
+
+.notice {
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-info);
+  background: var(--color-info-bg);
+  border-radius: var(--radius-field);
+  padding: 0.625rem var(--space);
+  margin-bottom: var(--space);
+}
+
+.notice > :last-child {
+  margin-bottom: 0;
+}
+
+.notice-warning {
+  background: var(--color-warning-bg);
+  border-left-color: var(--color-warning);
+}
+
+.notice-error {
+  background: var(--color-danger-bg);
+  border-left-color: var(--color-danger);
+  font-weight: 600;
+}
+
+.dev-panel {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+}
+
+.muted,
+.hint {
+  color: var(--color-muted);
+}
+
+.hint {
+  font-size: 0.9rem;
+}
+
+.preline {
+  white-space: pre-line;
+}
+
+/* Forms */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: var(--space);
+}
+
+.field label,
+.filter label {
+  font-weight: 600;
+}
+
+.field label .muted {
+  font-weight: 400;
+}
+
+input[type="text"],
+input[type="password"],
+textarea,
+select {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-field-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  padding: 0.5rem 0.75rem;
+  width: 100%;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-placeholder);
+  opacity: 1;
+}
+
+option {
+  background: var(--color-surface-solid);
+  color: var(--color-text);
+}
+
+/* The native file field takes the look of a secondary button */
+input[type="file"] {
+  font: inherit;
+  color: var(--color-text);
+}
+
+input[type="file"]::file-selector-button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-field);
+  padding: 0.375rem 0.75rem;
+  margin-right: 0.75rem;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--color-neutral-bg);
+}
+
+input[type="text"][aria-invalid="true"],
+input[type="password"][aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border: 2px solid var(--color-danger);
+}
+
+textarea[readonly] {
+  background: var(--color-neutral-bg);
+}
+
+.field-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space);
+  flex-wrap: wrap;
+}
+
+.counter {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.counter-over {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.field-error {
+  color: var(--color-danger);
+  font-weight: 600;
+  margin: 0;
+}
+
+.criteria {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  padding: var(--space);
+  margin: 0 0 var(--space);
+  background: var(--color-surface-nested);
+}
+
+.criteria legend {
+  font-weight: 600;
+  padding: 0 0.5rem;
+}
+
+.criterion-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space);
+  align-items: start;
+}
+
+.criterion-row .button {
+  margin-top: 1.75rem;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.checkbox input,
+.row-checkbox {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--color-accent);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  padding: 0.5rem 0;
+}
+
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 11rem;
+}
+
+/* Buttons: solid indigo is the one primary action; secondary is white with an indigo border; tertiary is a link */
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-radius: var(--radius-field);
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-primary);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.button:hover {
+  background: var(--color-neutral-bg);
+}
+
+.button-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+}
+
+.button-primary:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.button-secondary {
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.button-small {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+/* The two actions of the result header are secondary: the solid button stays with the action of the open view. */
+.header-actions > .button-primary {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.header-actions > .button-primary:hover {
+  background: var(--color-neutral-bg);
+  border-color: var(--color-primary);
+}
+
+/* A group never shows two solid buttons: the first primary keeps it, later siblings read as secondary. */
+.button-row > .button-primary ~ .button-primary,
+.cases-actions > .button-primary ~ .button-primary {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.button-row > .button-primary ~ .button-primary:hover,
+.cases-actions > .button-primary ~ .button-primary:hover {
+  background: var(--color-neutral-bg);
+  border-color: var(--color-primary);
+}
+
+/* Pressed means chosen: filled, underlined, and the row chip also says it in words. */
+.button-pressed,
+.button-pressed:hover {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  border-color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+.button-link {
+  background: transparent;
+  color: var(--color-link);
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.button[aria-disabled="true"],
+.button[aria-disabled="true"]:hover {
+  cursor: not-allowed;
+  border-style: dashed;
+  background: var(--color-disabled-bg);
+  color: var(--color-muted);
+  border-color: var(--color-border-strong);
+}
+
+/* Disclosure (filters, technical details, examples, submitted text) */
+
+.disclosure-toggle,
+.row-toggle {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.disclosure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-weight: 600;
+  color: var(--color-link);
+}
+
+.disclosure-panel {
+  padding-top: 0.5rem;
+}
+
+.disclosure-marker {
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-top: 0.35rem;
+  border-style: solid;
+  border-width: 0.3rem 0 0.3rem 0.5rem;
+  border-color: transparent transparent transparent currentColor;
+}
+
+[aria-expanded="true"] > .disclosure-marker {
+  transform: rotate(90deg);
+}
+
+.input-options {
+  padding: 0.5rem var(--space);
+}
+
+/* Result header: a white card whose left bar carries the verdict (the verdict is also written in words) */
+
+.result-header {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  padding: var(--space) 1.25rem;
+  margin-bottom: var(--space);
+}
+
+.result-header-positive {
+  border-left-color: var(--color-success);
+}
+
+.result-header-warning {
+  border-left-color: var(--color-warning);
+}
+
+.result-header-negative {
+  border-left-color: var(--color-danger);
+}
+
+.result-header .screen-heading {
+  margin-bottom: 0.25rem;
+}
+
+.eyebrow {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  margin: 0 0 0.125rem;
+}
+
+.verdict-explanation {
+  max-width: 60rem;
+}
+
+.proposal-banner {
+  display: inline-block;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-pill);
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+}
+
+.round-comparison {
+  font-weight: 600;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.count-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.header-actions .button {
+  margin: 0;
+}
+
+.progress-line {
+  margin: 0 0 0 auto;
+  font-weight: 600;
+}
+
+.disclosure-inline {
+  display: inline-block;
+}
+
+/* Tabs: text on a hairline, the active one in indigo with a 2px underline (it is also bold) */
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tab {
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  padding: 0.5rem 1rem;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
+}
+
+.tab-selected,
+.tab-selected:hover {
+  background: transparent;
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+  font-weight: 700;
+}
+
+.tab-count {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.tab-selected .tab-count {
+  color: inherit;
+}
+
+.tabpanel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space);
+}
+
+.view-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.view-toolbar .disclosure-inline {
+  margin-right: auto;
+}
+
+.view-toolbar .button {
+  margin: 0;
+}
+
+/* Chips: short facts, always text. Status chips are a soft tint with darker text and the word itself. */
+
+.chip {
+  display: inline-block;
+  padding: 0.0625rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-bg);
+  color: var(--color-text);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.chip-source {
+  font-weight: 600;
+}
+
+.chip-approved,
+.chip-question-answered,
+.chip-assumption-confirmed,
+.chip-coverage-covered {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--color-success);
+  font-weight: 600;
+}
+
+.chip-rejected,
+.chip-severity-blocker,
+.chip-coverage-uncovered,
+.chip-assumption-incorrect {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  font-weight: 600;
+}
+
+.chip-severity-major,
+.chip-provisional,
+.chip-edited,
+.chip-coverage-gap_declared,
+.chip-round {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
+/* Rows (problems, test cases): flat rows with a hairline */
+
+.row-list,
+.question-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.row {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-surface-nested);
+}
+
+.row-open {
+  border-color: var(--color-border-strong);
+}
+
+.row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.row-select {
+  display: flex;
+  align-items: center;
+}
+
+.row-toggle {
+  flex: 1 1 20rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.25rem;
+  min-width: 0;
+}
+
+.row-text {
+  min-width: 0;
+}
+
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.row-actions {
+  margin-left: auto;
+}
+
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.row-detail {
+  border-top: 1px solid var(--color-border);
+  margin-top: 0.375rem;
+  padding-top: 0.75rem;
+}
+
+.comment-box {
+  margin: 0.375rem 0 0.25rem;
+}
+
+.row-note {
+  margin: 0.25rem 0 0;
+}
+
+.comment-box label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.bulk {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface-nested);
+  padding: 0.5rem var(--space);
+  margin-bottom: 0.5rem;
+}
+
+.bulk-count {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.bulk .button-row {
+  margin: 0.25rem 0;
+}
+
+.bulk .hint {
+  margin: 0;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.details dt {
+  font-weight: 600;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.question-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.unknown {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-small);
+}
+
+.quote-text {
+  font-style: italic;
+}
+
+.excerpt {
+  border-left: 3px solid var(--color-border-strong);
+  padding-left: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.excerpt-caption,
+.source-label {
+  font-size: 0.9rem;
+  margin: 0 0 0.125rem;
+  color: var(--color-muted);
+}
+
+.excerpt-missing {
+  font-weight: 600;
+}
+
+.source-block {
+  margin-bottom: 0.75rem;
+}
+
+.submitted-text {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  padding: 0.75rem;
+  background: var(--color-field-bg);
+  max-height: 24rem;
+  overflow: auto;
+}
+
+/* The mark is bold, underlined and outlined, so it does not depend on color. */
+mark {
+  background: var(--color-mark-bg);
+  color: var(--color-mark-text);
+  outline: 2px solid var(--color-mark-text);
+  padding: 0 0.125rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.editor {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-field);
+  padding: var(--space);
+  margin-bottom: var(--space);
+}
+
+/* Questions */
+
+.question {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  padding: 0.625rem 0.75rem;
+  margin-bottom: 0.5rem;
+  background: var(--color-surface-nested);
+}
+
+.question-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.question-text {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.question-id {
+  color: var(--color-muted);
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.question .field {
+  margin-bottom: 0.5rem;
+}
+
+.assumptions {
+  margin-top: 1.5rem;
+}
+
+/* Coverage */
+
+.coverage-summary {
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.table th,
+.table td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  background: var(--color-neutral-bg);
+}
+
+.row-flagged {
+  background: var(--color-danger-bg);
+}
+
+.trace-label {
+  display: block;
+  font-weight: 600;
+}
+
+.trace-text {
+  display: block;
+  font-weight: 400;
+}
+
+.coverage-reason {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
+/* Processing */
+
+.processing-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 1.25rem;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Dialogs: the scrim dims the page; the dialog is an opaque white card with the only shadow of the interface */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--color-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.dialog {
+  background: var(--color-surface-solid);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-dialog);
+  padding: 1.5rem;
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+
+.dialog-wide {
+  max-width: 44rem;
+}
+
+.dialog-title {
+  font-size: 1.25rem;
+}
+
+.dialog-footer {
+  margin-top: var(--space);
+}
+
+.preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0 0 0.5rem;
+  padding: 0.75rem;
+  background: var(--color-surface-nested);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+}
+
+.fallback-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+}
+
+/* Chain: next step, improved story, closure and cases */
+
+.next-step {
+  margin: 0 0 0.75rem;
+}
+
+.next-step .button-link {
+  margin-left: 0.25rem;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+  text-decoration: none;
+}
+
+.next-step .button-link:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.improved-verdict {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.improved-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.improved-labels .proposal-banner {
+  margin: 0;
+}
+
+.improved-actions {
+  margin: 0.5rem 0;
+}
+
+.improved-view section {
+  margin-top: 1rem;
+}
+
+.improved-section {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+.plain-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.change {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--color-border-strong);
+}
+
+.change-strong {
+  border-left-color: var(--color-accent);
+  background: var(--color-surface-nested);
+}
+
+.change-quiet {
+  border-left-color: var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.change-head {
+  margin: 0 0 0.25rem;
+}
+
+.change-strong .change-reason {
+  font-weight: 600;
+}
+
+.change-diff {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: 0.125rem 0.75rem;
+  margin: 0;
+}
+
+.change-diff dt {
+  font-weight: 600;
+}
+
+.change-diff dd {
+  margin: 0;
+}
+
+.change-group {
+  margin-top: 0.5rem;
+}
+
+.new-problem,
+.verdict {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+}
+
+.locked-notice {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.checklist {
+  margin-bottom: 0.75rem;
+}
+
+.cases-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1.5rem;
+  margin: 0.75rem 0;
+}
+
+.cases-provisional .hint {
+  margin: 0.25rem 0 0;
+}
+
+.case-depends {
+  margin: 0.25rem 0 0.5rem 1.75rem;
+  font-size: 0.9rem;
+}
+
+/* Web execution: the summary, the steps of each case and the images of the steps. Tokens only. */
+
+.run-summary {
+  margin-bottom: 0.75rem;
+}
+
+.run-data-row {
+  grid-template-columns: 1fr 1fr auto;
+}
+
+.run-steps {
+  margin: 0.5rem 0 0.5rem 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.run-step {
+  padding: 0.25rem 0;
+}
+
+.run-step .hint {
+  margin: 0.25rem 0 0 0.25rem;
+}
+
+.run-screenshot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+}
+
+/* The thumbnail under an executed step: a button, so it works with Enter and Space and shows the focus ring */
+.run-thumb {
+  display: block;
+  margin: 0.5rem 0 0 0.25rem;
+  padding: 0;
+  max-width: 12rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.run-thumb-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.preview-summary {
+  margin-bottom: 0.75rem;
+}
+
+/* Narrow screens: the header and the page frame tighten */
+
+@media (max-width: 40rem) {
+  .app-header {
+    padding: 0.75rem 1rem;
+  }
+
+  .app-main {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .app-footer {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .details {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Motion: hover and focus transitions are subtle; none of it runs when the user asks for less motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  .button {
+    transition: none;
+  }
+}
+
+/* Higher contrast: a pure white page, darker secondary text and stronger borders */
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-bg: #ffffff;
+    --color-muted: #3f4357;
+    --color-placeholder: #4a4e62;
+    --color-surface-nested: #ffffff;
+    --color-neutral-bg: #e4e7f0;
+    --color-disabled-bg: #ffffff;
+    --color-scrim: rgba(0, 0, 0, 0.7);
+    --color-border: #5b5f73;
+    --color-border-strong: #3f4357;
+    --color-success: #14522b;
+    --color-warning: #5e3a00;
+    --color-danger: #85181e;
+    --color-info: #173d70;
+  }
+}
+
+/* Windows high contrast: system colours take over; keep boundaries and selection cues that colour carried */
+
+@media (forced-colors: active) {
+  .app-header {
+    border-bottom-color: CanvasText;
+  }
+
+  .app-title::before {
+    background: CanvasText;
+  }
+
+  .button,
+  .chip,
+  .panel,
+  .tabpanel,
+  .row,
+  .result-header {
+    border: 1px solid CanvasText;
+  }
+
+  .button-link {
+    border-color: transparent;
+  }
+
+  .next-step .button-link {
+    border-color: ButtonText;
+  }
+
+  .tab-selected {
+    border-bottom: 3px solid Highlight;
+    text-decoration: underline;
+  }
+
+  .button-pressed {
+    border-color: Highlight;
+  }
+
+  .result-header {
+    border-left-width: 4px;
+  }
+
+  .dialog {
+    border: 2px solid CanvasText;
+  }
+}

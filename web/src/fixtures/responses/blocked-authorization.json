@@ -1,0 +1,8 @@
+{
+  "status": "blocked",
+  "contractVersion": "0.2.0",
+  "reason": "authorization_missing",
+  "requiredValidation": [
+    "No model is approved for authorized data in this environment. Confirm with Security/IT and the information owner, then configure QA_AGENT_AUTHORIZED_MODELS."
+  ]
+}

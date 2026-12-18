@@ -1,0 +1,9 @@
+{
+  "status": "failed",
+  "contractVersion": "0.2.0",
+  "error": {
+    "code": "timeout",
+    "message": "The model did not answer within the allowed time.",
+    "retryable": true
+  }
+}

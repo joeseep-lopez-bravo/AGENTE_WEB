@@ -1,0 +1,431 @@
+import type { Assumption, CompletedResponse, TestCase } from "@contract";
+import { memo, useCallback, useId, useMemo, useState } from "react";
+import {
+  DECISION_LABEL,
+  NO_TEST_CASE_FILTER,
+  CHAIN_LABEL,
+  PRIORITY_LABEL,
+  TECHNIQUE_LABEL,
+  TEST_TYPE_LABEL,
+  describeDependencies,
+  filterTestCases,
+  formatSourceRef,
+  formatTestCaseText,
+  getTestCaseReview,
+  type DependencyView,
+  type ReviewDecision,
+  type ReviewState,
+  type TestCaseFilter,
+  type TestCaseReview,
+} from "../index";
+import { copyToClipboard } from "./clipboard";
+import { useAnnounce } from "./context";
+import { Disclosure } from "./Disclosure";
+import { FilterSelect, optionsFromLabels } from "./FilterSelect";
+import {
+  BulkToolbar,
+  CommentBox,
+  CommentIndicator,
+  DecisionActions,
+  DecisionChip,
+  RowCheckbox,
+  SelectModeToggle,
+  type DispatchReview,
+} from "./ReviewActions";
+import { RowShell } from "./RowShell";
+import { TestCaseEditor } from "./TestCaseEditor";
+import { testId } from "./ids";
+
+function StringList({ items, empty }: { readonly items: readonly string[]; readonly empty: string }) {
+  if (items.length === 0) {
+    return <span className="muted">{empty}</span>;
+  }
+  return (
+    <ul>
+      {items.map((item, index) => (
+        <li key={`${index}-${item}`}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+interface TestCaseRowProps {
+  readonly original: TestCase;
+  readonly item: TestCaseReview;
+  readonly assumptionsById: ReadonlyMap<string, Assumption>;
+  readonly response: CompletedResponse;
+  readonly onGoToDependency: (dependency: DependencyView) => void;
+  readonly selectMode: boolean;
+  readonly selected: boolean;
+  readonly onToggleSelect: (id: string) => void;
+  readonly onReview: DispatchReview;
+}
+
+const TestCaseRow = memo(function TestCaseRow({
+  original,
+  item,
+  assumptionsById,
+  response,
+  onGoToDependency,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onReview,
+}: TestCaseRowProps) {
+  const announce = useAnnounce();
+  const commentBoxId = useId();
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const toggleComment = useCallback(() => setCommentOpen((value) => !value), []);
+  const testCase = item.edited ?? original;
+  const base = testId("test-case", testCase.id);
+  const edited = item.edited !== null;
+  const hasComment = item.comment.trim().length > 0;
+  const relied = testCase.assumptionIds.map((id) => ({ id, assumption: assumptionsById.get(id) }));
+  const provisional = testCase.provisional === true;
+  const dependencies = provisional ? describeDependencies(response, testCase.dependsOn ?? []) : [];
+
+  const copy = () => {
+    const assumptions = relied.flatMap(({ assumption }) => (assumption === undefined ? [] : [assumption]));
+    void copyToClipboard(formatTestCaseText(testCase, assumptions)).then((ok) => {
+      const message = ok
+        ? `Caso ${testCase.id} copiado al portapapeles.`
+        : "No se pudo copiar automáticamente. Seleccione el texto del caso y cópielo manualmente.";
+      setCopyStatus(message);
+      announce(message);
+    });
+  };
+
+  return (
+    <RowShell
+      testId={base}
+      summary={
+        <>
+          <span className="chip chip-source">{testCase.id}</span>
+          <span className="row-text" data-test-id={testId(base, "title")}>
+            {testCase.title}
+          </span>
+        </>
+      }
+      meta={
+        <>
+          <span className="chip" data-test-id={testId(base, "type")}>
+            <span className="sr-only">Tipo: </span>
+            {TEST_TYPE_LABEL[testCase.type]}
+          </span>
+          <span className="chip" data-test-id={testId(base, "priority")}>
+            <span className="sr-only">Prioridad: </span>
+            {PRIORITY_LABEL[testCase.priority]}
+          </span>
+          <span className="chip" data-test-id={testId(base, "technique")}>
+            <span className="sr-only">Técnica: </span>
+            {TECHNIQUE_LABEL[testCase.technique]}
+          </span>
+          {provisional ? (
+            <span className="chip chip-provisional" data-test-id={testId(base, "provisional")}>
+              {CHAIN_LABEL.provisional}
+            </span>
+          ) : null}
+          <DecisionChip decision={item.decision} base={base} />
+          {edited ? (
+            <span className="chip chip-edited" data-test-id={testId(base, "edited")}>
+              Editado
+            </span>
+          ) : null}
+          {hasComment ? <CommentIndicator base={base} /> : null}
+        </>
+      }
+      select={
+        selectMode ? <RowCheckbox base={base} itemId={original.id} selected={selected} onToggle={onToggleSelect} /> : undefined
+      }
+      actions={
+        <DecisionActions
+          kind="testCase"
+          itemId={original.id}
+          decision={item.decision}
+          hasComment={hasComment}
+          commentOpen={commentOpen}
+          commentBoxId={commentBoxId}
+          onToggleComment={toggleComment}
+          onReview={onReview}
+        />
+      }
+      extra={
+        provisional || commentOpen ? (
+          <>
+            {provisional ? (
+              <p className="case-depends" data-test-id={testId(base, "depends-on")}>
+                Depende de:{" "}
+                {dependencies.map((dependency, index) => (
+                  <span key={dependency.id}>
+                    {index === 0 ? "" : ", "}
+                    {dependency.kind === "unknown" ? (
+                      dependency.id
+                    ) : (
+                      <button
+                        type="button"
+                        className="button button-small button-link"
+                        data-test-id={testId(base, "depends-on", dependency.id)}
+                        aria-label={`Ir a ${dependency.id}, de la que depende el caso ${testCase.id}`}
+                        onClick={() => onGoToDependency(dependency)}
+                      >
+                        {dependency.id}
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </p>
+            ) : null}
+            {commentOpen ? (
+              <CommentBox kind="testCase" itemId={original.id} comment={item.comment} boxId={commentBoxId} onReview={onReview} />
+            ) : null}
+          </>
+        ) : undefined
+      }
+      detail={
+        <>
+          {editing ? (
+            <TestCaseEditor
+              original={original}
+              current={testCase}
+              onSave={(patch) => {
+                onReview({ type: "edit_test_case", id: original.id, patch });
+                setEditing(false);
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <dl className="details">
+              <dt>Origen</dt>
+              <dd>{testCase.sourceRefs.map(formatSourceRef).join(", ")}</dd>
+              <dt>Técnica</dt>
+              <dd>{TECHNIQUE_LABEL[testCase.technique]}</dd>
+              <dt>Justificación de la técnica</dt>
+              <dd>{testCase.techniqueRationale}</dd>
+              <dt>Precondiciones</dt>
+              <dd>
+                <StringList items={testCase.preconditions} empty="Ninguna" />
+              </dd>
+              <dt>Datos de prueba</dt>
+              <dd>
+                <StringList items={testCase.testData} empty="Ninguno" />
+              </dd>
+              <dt>Pasos</dt>
+              <dd>
+                <ol>
+                  {testCase.steps.map((step, index) => (
+                    <li key={`${index}-${step}`}>{step}</li>
+                  ))}
+                </ol>
+              </dd>
+              <dt>Resultado esperado</dt>
+              <dd>
+                {testCase.expectedResult === null ? (
+                  <strong className="unknown" data-test-id={testId(base, "expected-unknown")}>
+                    Resultado esperado desconocido
+                  </strong>
+                ) : (
+                  testCase.expectedResult
+                )}
+              </dd>
+              {testCase.missingInformation.length === 0 ? null : (
+                <>
+                  <dt>Información faltante</dt>
+                  <dd data-test-id={testId(base, "missing-information")}>
+                    <StringList items={testCase.missingInformation} empty="Ninguna" />
+                  </dd>
+                </>
+              )}
+              <dt>Supuestos en los que se apoya</dt>
+              <dd data-test-id={testId(base, "assumptions")}>
+                {relied.length === 0 ? (
+                  <span className="muted">Ninguno</span>
+                ) : (
+                  <ul>
+                    {relied.map(({ id, assumption }) => (
+                      <li key={id}>
+                        {id}: {assumption === undefined ? "(supuesto no encontrado)" : assumption.statement}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
+            </dl>
+          )}
+
+          {edited && showOriginal ? (
+            <div className="panel" data-test-id={testId(base, "original")}>
+              <p className="source-label">Propuesta original del agente</p>
+              <p>{original.title}</p>
+              <ol>
+                {original.steps.map((step, index) => (
+                  <li key={`${index}-${step}`}>{step}</li>
+                ))}
+              </ol>
+              <p>Resultado esperado: {original.expectedResult === null ? "desconocido" : original.expectedResult}</p>
+            </div>
+          ) : null}
+
+          <div className="button-row">
+            <button type="button" className="button button-small button-secondary" data-test-id={testId(base, "copy")} onClick={copy}>
+              Copiar caso
+            </button>
+            {editing ? null : (
+              <button
+                type="button"
+                className="button button-small button-secondary"
+                data-test-id={testId(base, "edit")}
+                onClick={() => setEditing(true)}
+              >
+                Editar caso
+              </button>
+            )}
+            {edited ? (
+              <>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  aria-pressed={showOriginal}
+                  data-test-id={testId(base, "toggle-original")}
+                  onClick={() => setShowOriginal((value) => !value)}
+                >
+                  Ver original
+                </button>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  data-test-id={testId(base, "revert")}
+                  onClick={() => {
+                    onReview({ type: "revert_test_case_edit", id: original.id });
+                    setShowOriginal(false);
+                  }}
+                >
+                  Restaurar original
+                </button>
+              </>
+            ) : null}
+          </div>
+          <p className="muted" data-test-id={testId(base, "copy-status")}>
+            {copyStatus}
+          </p>
+        </>
+      }
+    />
+  );
+});
+
+interface TestCasesViewProps {
+  readonly testCases: readonly TestCase[];
+  readonly assumptions: readonly Assumption[];
+  readonly review: ReviewState;
+  /** Resolves the ids a provisional case depends on (CH-28). */
+  readonly response: CompletedResponse;
+  readonly onReview: DispatchReview;
+  readonly onGoToDependency: (dependency: DependencyView) => void;
+}
+
+export function TestCasesView({ testCases, assumptions, review, response, onReview, onGoToDependency }: TestCasesViewProps) {
+  const [filter, setFilter] = useState<TestCaseFilter>(NO_TEST_CASE_FILTER);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+
+  const assumptionsById = useMemo(
+    () => new Map(assumptions.map((assumption) => [assumption.id, assumption])),
+    [assumptions],
+  );
+  const visible = useMemo(() => filterTestCases(testCases, review, filter), [testCases, review, filter]);
+  const visibleIds = useMemo(() => visible.map((testCase) => testCase.id), [visible]);
+
+  const onToggleSelect = useCallback((id: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectMode = () => {
+    setSelectMode((value) => !value);
+    setSelectedIds(new Set());
+  };
+
+  const apply = (decision: ReviewDecision, ids: readonly string[]) => {
+    onReview({ type: "bulk_decision", kind: "testCase", ids, decision });
+    setSelectedIds(new Set());
+  };
+
+  if (testCases.length === 0) {
+    return <p data-test-id="test-cases-empty">El agente no propuso casos de prueba.</p>;
+  }
+
+  return (
+    <div data-test-id="view-test-cases">
+      <div className="view-toolbar">
+        <Disclosure testId="test-case-filters" label="Filtrar" className="disclosure-inline">
+          <div className="filters" role="group" aria-label="Filtros de casos de prueba">
+            <FilterSelect
+              testId="test-case-filter-state"
+              label="Estado"
+              value={filter.decision}
+              options={optionsFromLabels(DECISION_LABEL)}
+              onChange={(decision) => setFilter({ ...filter, decision })}
+            />
+            <FilterSelect
+              testId="test-case-filter-priority"
+              label="Prioridad"
+              value={filter.priority}
+              options={optionsFromLabels(PRIORITY_LABEL)}
+              onChange={(priority) => setFilter({ ...filter, priority })}
+            />
+            <FilterSelect
+              testId="test-case-filter-type"
+              label="Tipo"
+              value={filter.type}
+              options={optionsFromLabels(TEST_TYPE_LABEL)}
+              onChange={(type) => setFilter({ ...filter, type })}
+            />
+          </div>
+        </Disclosure>
+        <SelectModeToggle idPrefix="test-cases" active={selectMode} onToggle={toggleSelectMode} />
+      </div>
+      <p role="status" className="muted" data-test-id="test-cases-visible-count">
+        Mostrando {visible.length} de {testCases.length} casos de prueba.
+      </p>
+      {selectMode ? (
+        <BulkToolbar
+          idPrefix="test-cases"
+          noun="casos de prueba"
+          visibleIds={visibleIds}
+          selectedIds={selectedIds}
+          onSelectVisible={() => setSelectedIds(new Set(visibleIds))}
+          onClearSelection={() => setSelectedIds(new Set())}
+          onApply={apply}
+        />
+      ) : null}
+      {visible.length === 0 ? (
+        <p data-test-id="test-cases-no-match">Ningún caso de prueba coincide con los filtros.</p>
+      ) : (
+        <ul className="row-list" aria-label="Casos de prueba">
+          {visible.map((testCase) => (
+            <TestCaseRow
+              key={testCase.id}
+              original={testCase}
+              item={getTestCaseReview(review, testCase.id)}
+              assumptionsById={assumptionsById}
+              response={response}
+              onGoToDependency={onGoToDependency}
+              selectMode={selectMode}
+              selected={selectedIds.has(testCase.id)}
+              onToggleSelect={onToggleSelect}
+              onReview={onReview}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

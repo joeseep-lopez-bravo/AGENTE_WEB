@@ -1,0 +1,29 @@
+{
+  "status": "completed",
+  "contractVersion": "0.2.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [],
+  "questions": [],
+  "assumptions": [],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "This case relies on an assumption that was never declared",
+      "sourceRefs": [{ "kind": "story" }],
+      "technique": "error_guessing",
+      "techniqueRationale": "Hand-written fixture that violates the contract: unknown assumption id.",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": [],
+      "testData": [],
+      "steps": ["Open the application."],
+      "expectedResult": "Nothing should ever be rendered from this response.",
+      "missingInformation": [],
+      "assumptionIds": ["A-999"],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [],
+  "meta": { "model": "fixture-model", "attempts": 1 }
+}
