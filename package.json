@@ -1,0 +1,17 @@
+{
+  "name": "qa-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QA Agent: reviews user stories and proposes test cases. Three independent packages (agent, web, server); no npm workspaces.",
+  "scripts": {
+    "install:all": "npm --prefix agent install && npm --prefix web install && npm --prefix server install",
+    "install:browser": "npm --prefix server exec -- playwright install chromium",
+    "build": "npm --prefix agent run build && npm --prefix web run build && npm --prefix server run build",
+    "test": "npm --prefix agent test && npm --prefix agent run build && npm --prefix web test && npm --prefix server test",
+    "start": "npm run build && npm --prefix server start",
+    "smoke": "npm --prefix server run smoke"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

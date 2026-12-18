@@ -1,0 +1,15 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Secrets: the ICA key is only ever read from the environment
+.env
+.env.*
+!.env.example
+
+# Real-model evaluation output and local run artifacts
+agent/evaluations/
+*.log
+.DS_Store
+coverage/
+*.tsbuildinfo
