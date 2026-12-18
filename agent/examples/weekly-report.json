@@ -1,0 +1,9 @@
+{
+  "title": "Weekly report",
+  "story": "The system should send reports.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Reports are sent every Monday." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

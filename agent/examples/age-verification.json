@@ -1,0 +1,11 @@
+{
+  "title": "Minimum age at registration",
+  "story": "As a visitor, I want to register an account, so that I can use the service.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Registration requires the visitor to be 18 years old or older." },
+    { "id": "AC-2", "text": "A date of birth in the future is rejected." },
+    { "id": "AC-3", "text": "A visitor who turns 18 today is accepted." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

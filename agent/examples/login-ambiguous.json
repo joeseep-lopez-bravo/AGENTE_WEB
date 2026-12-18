@@ -1,0 +1,12 @@
+{
+  "title": "Inicio de sesión",
+  "story": "Como usuario, quiero iniciar sesión rápido y de forma segura, para acceder a mi cuenta.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "El sistema debe responder rápido al iniciar sesión." },
+    { "id": "AC-2", "text": "Tras varios intentos fallidos la cuenta se bloquea." },
+    { "id": "AC-3", "text": "La sesión expira después de 30 minutos de inactividad." },
+    { "id": "AC-4", "text": "La sesión nunca debe expirar mientras el usuario esté conectado." }
+  ],
+  "language": "es",
+  "dataAuthorization": { "classification": "synthetic" }
+}

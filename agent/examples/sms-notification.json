@@ -1,0 +1,11 @@
+{
+  "title": "Notificación de envío por SMS",
+  "story": "Como cliente, quiero recibir un SMS cuando mi pedido sea enviado, para saber cuándo llegará.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "El SMS se envía al número registrado dentro de los 5 minutos posteriores al envío del pedido." },
+    { "id": "AC-2", "text": "Si el número no es válido, no se envía el SMS y se registra el error." },
+    { "id": "AC-3", "text": "El cliente puede desactivar las notificaciones SMS desde su perfil." }
+  ],
+  "language": "es",
+  "dataAuthorization": { "classification": "synthetic" }
+}

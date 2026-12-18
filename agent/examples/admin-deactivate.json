@@ -1,0 +1,12 @@
+{
+  "title": "Deactivate a user account",
+  "story": "As an administrator, I want to deactivate a user account, so that the user can no longer sign in.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Deactivating an account sets its status to inactive." },
+    { "id": "AC-2", "text": "An inactive account cannot sign in and the user sees the message 'Your account is inactive'." },
+    { "id": "AC-3", "text": "The administrator must confirm the action before the account is deactivated." },
+    { "id": "AC-4", "text": "An administrator can reactivate an inactive account." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

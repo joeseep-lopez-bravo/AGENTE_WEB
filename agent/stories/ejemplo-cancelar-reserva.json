@@ -1,0 +1,11 @@
+{
+  "title": "Cancelar una reserva de restaurante",
+  "story": "Como cliente, quiero cancelar mi reserva de restaurante, para liberar la mesa si no puedo asistir.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "El cliente puede cancelar su reserva hasta 2 horas antes de la hora reservada." },
+    { "id": "AC-2", "text": "Al cancelar, la mesa queda disponible para otros clientes." },
+    { "id": "AC-3", "text": "El cliente recibe una confirmación de la cancelación." }
+  ],
+  "language": "es",
+  "dataAuthorization": { "classification": "synthetic" }
+}

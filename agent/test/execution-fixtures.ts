@@ -1,0 +1,165 @@
+import type { ExecutionStep, TestCase } from "../src/contract/index.js";
+import type { OperationDeps } from "../src/chain/index.js";
+import type { BrowserDriver, DriverResult, DriverSnapshot, PerformOptions } from "../src/execution/index.js";
+import type { IcaChatRequest, IcaChatResult } from "../src/ica/index.js";
+import type { ChatClient } from "../src/review/index.js";
+
+export const BASE_URL = "https://app.example.test/";
+
+export function makeCase(id = "TC-001", overrides: Partial<TestCase> = {}): TestCase {
+  return {
+    id,
+    title: `Case ${id}`,
+    sourceRefs: [{ kind: "story" }],
+    technique: "acceptance_criteria_based",
+    techniqueRationale: "Covers the main flow.",
+    type: "positive",
+    priority: "high",
+    preconditions: [],
+    testData: [],
+    steps: ["Open the login page", "Enter the user name and the password", "Press the login button"],
+    expectedResult: "The products page is shown",
+    missingInformation: [],
+    assumptionIds: [],
+    reviewStatus: "proposed",
+    ...overrides,
+  };
+}
+
+export const loginSteps: ExecutionStep[] = [
+  { action: "fill", advances: 2, target: { label: "Username" }, value: "{{username}}" },
+  { action: "fill", advances: 2, target: { label: "Password" }, value: "{{password}}" },
+  { action: "click", advances: 3, target: { role: "button", name: "Login" } },
+  { action: "expect_url", advances: 3, url: "/inventory.html" },
+  { action: "expect_visible", advances: 3, target: { text: "Products" } },
+];
+
+/** What the fake model answers: a decision as the contract describes it. */
+export type FakeDecision =
+  | { kind: "act"; reason: string; step: ExecutionStep }
+  | { kind: "ready_to_check"; reason: string; checks: ExecutionStep[] }
+  | { kind: "cannot_continue"; reason: string };
+
+export const act = (step: ExecutionStep, reason = "Avanzo hacia el objetivo."): FakeDecision => ({ kind: "act", reason, step });
+export const readyToCheck = (checks: ExecutionStep[], reason = "Ya puedo comprobar el resultado."): FakeDecision => ({
+  kind: "ready_to_check",
+  reason,
+  checks,
+});
+export const cannotContinue = (reason = "No puedo seguir."): FakeDecision => ({ kind: "cannot_continue", reason });
+
+export const decisionReply = (decision: FakeDecision): string => JSON.stringify(decision);
+
+export type Reply = string | Error;
+export type Route = (call: IcaChatRequest, index: number) => Reply;
+
+/** Tokens each fake model call reports. */
+export const TOKENS_PER_CALL = 10;
+
+/** A fake ICA client that answers each call with `route`. It records every request as plain data. */
+export function routedClient(route: Route, usage = { promptTokens: 7, completionTokens: 3, totalTokens: TOKENS_PER_CALL }) {
+  const calls: IcaChatRequest[] = [];
+  const client: ChatClient = {
+    async chat(call): Promise<IcaChatResult> {
+      const { signal: _signal, ...recordable } = call;
+      calls.push(structuredClone(recordable));
+      const reply = route(call, calls.length - 1);
+      if (reply instanceof Error) throw reply;
+      return { content: reply, model: "claude-sonnet-5-5", finishReason: "stop", usage };
+    },
+  };
+  return { client, calls };
+}
+
+/** A fake model that follows a script: one decision per call, the last one repeating. */
+export function scriptedClient(decisions: readonly FakeDecision[]) {
+  return routedClient((_call, index) => decisionReply(decisions[Math.min(index, decisions.length - 1)]!));
+}
+
+export const userContent = (call: IcaChatRequest): string => call.messages.find((message) => message.role === "user")?.content ?? "";
+export const caseIdOf = (call: IcaChatRequest): string => /"id":"(TC-\d+)"/.exec(userContent(call))?.[1] ?? "";
+
+export const deps = (client: ChatClient, overrides: Partial<OperationDeps> = {}): OperationDeps => ({
+  client,
+  model: "claude-sonnet-5-5",
+  authorizedModels: [],
+  ...overrides,
+});
+
+export interface FakePage {
+  title?: string;
+  text?: string;
+  links?: string[];
+}
+
+/** What a `perform` callback may do to the fake browser. */
+export interface FakeControl {
+  /** Moves the fake browser to another URL, as a click that navigates would. */
+  goTo(url: string): void;
+  readonly current: string;
+}
+
+export interface FakeDriverOptions {
+  pages?: Record<string, FakePage>;
+  /** Where a URL really lands (a redirect). */
+  redirects?: Record<string, string>;
+  openResult?: (url: string) => DriverResult | undefined | Promise<DriverResult | undefined>;
+  perform?: (step: ExecutionStep, options: PerformOptions, call: number, control: FakeControl) => DriverResult | Promise<DriverResult>;
+  snapshotText?: () => string;
+  snapshotThrows?: boolean;
+}
+
+/** A fake BrowserDriver: no browser, no network. It records what the agent asked of it. */
+export function fakeDriver(options: FakeDriverOptions = {}) {
+  const log = {
+    opened: [] as string[],
+    performed: [] as Array<{ step: ExecutionStep; value: string | undefined; timeoutMs: number }>,
+    screenshots: [] as string[],
+    resets: 0,
+    closes: 0,
+    snapshots: 0,
+  };
+  let current = "";
+  const control: FakeControl = {
+    goTo(url) {
+      current = url;
+    },
+    get current() {
+      return current;
+    },
+  };
+  const driver: BrowserDriver = {
+    async open(url) {
+      log.opened.push(url);
+      const result = await options.openResult?.(url);
+      if (result !== undefined) return result;
+      current = options.redirects?.[url] ?? url;
+      return { ok: true };
+    },
+    async reset() {
+      log.resets += 1;
+      current = "";
+    },
+    async snapshot(): Promise<DriverSnapshot> {
+      log.snapshots += 1;
+      if (options.snapshotThrows === true) throw new Error("snapshot failed");
+      const page = options.pages?.[current] ?? {};
+      return { url: current, title: page.title ?? "", text: options.snapshotText?.() ?? page.text ?? "" };
+    },
+    async visibleLinks() {
+      return options.pages?.[current]?.links ?? [];
+    },
+    async perform(step, performOptions) {
+      log.performed.push({ step, value: performOptions.value, timeoutMs: performOptions.timeoutMs });
+      return (await options.perform?.(step, performOptions, log.performed.length, control)) ?? { ok: true };
+    },
+    async screenshot(label) {
+      log.screenshots.push(label);
+      return `${label}.png`;
+    },
+    async close() {
+      log.closes += 1;
+    },
+  };
+  return { driver, log };
+}

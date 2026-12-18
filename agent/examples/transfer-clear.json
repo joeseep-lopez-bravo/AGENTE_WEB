@@ -1,0 +1,12 @@
+{
+  "title": "Transfer between own accounts",
+  "story": "As a customer, I want to transfer money between my own accounts, so that I can manage my funds.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "The transfer amount must be greater than 0.00 and at most the available balance of the source account." },
+    { "id": "AC-2", "text": "The source and destination accounts must be different." },
+    { "id": "AC-3", "text": "Amounts have at most 2 decimal places." },
+    { "id": "AC-4", "text": "After a successful transfer, both balances are updated and the customer sees a confirmation with a reference number." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Product search and filters",
+  "story": "As a shopper, I want to search and filter products, so that I find what I need fast.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Search results should load quickly." },
+    { "id": "AC-2", "text": "The shopper can filter results by price." },
+    { "id": "AC-3", "text": "Filters should be intuitive." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

@@ -1,0 +1,13 @@
+{
+  "completionRate": { "min": 0.95 },
+  "assessmentOkRate": { "min": 0.9 },
+  "recallMean": { "min": 0.8 },
+  "stableVerdictRate": { "min": 0.8 },
+  "techniquesOkRate": { "min": 0.8 },
+  "coverageOkRate": { "min": 0.9 },
+  "gapsOkRate": { "min": 0.8 },
+  "blockersOkRate": { "min": 0.9 },
+  "caseLimitOkRate": { "min": 1 },
+  "repairRate": { "max": 0.1 },
+  "p95LatencyMs": { "max": 90000 }
+}

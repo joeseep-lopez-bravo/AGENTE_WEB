@@ -1,0 +1,12 @@
+{
+  "title": "Automatic checkout discounts",
+  "story": "As a shopper, I want discounts applied automatically at checkout, so that I pay the right price.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Gold members get 15% off orders of 100.00 or more and 10% off smaller orders." },
+    { "id": "AC-2", "text": "Silver members get 5% off orders of 100.00 or more and no discount on smaller orders." },
+    { "id": "AC-3", "text": "A coupon adds 5% off but cannot be combined with a member discount on orders under 50.00." },
+    { "id": "AC-4", "text": "The total discount can never exceed 20%." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

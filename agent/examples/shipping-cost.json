@@ -1,0 +1,12 @@
+{
+  "title": "Shipping cost at checkout",
+  "story": "As a shopper, I want to see the shipping cost before paying, so that I know the final price.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Standard shipping is free for orders over 50.00." },
+    { "id": "AC-2", "text": "Express shipping costs 9.99 regardless of the order value." },
+    { "id": "AC-3", "text": "Express shipping for orders over 50.00 costs 4.99." },
+    { "id": "AC-4", "text": "The shipping cost is shown before the shopper confirms the order." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

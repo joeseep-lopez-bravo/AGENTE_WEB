@@ -1,0 +1,36 @@
+{
+  "name": "@hackaton/qa-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "description": "Standalone QA agent: user story review and ISTQB-based test case proposals.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "ica:smoke": "npm run build --silent && node dist/cli/ica-smoke.js",
+    "review": "npm run build --silent && node dist/cli/review.js",
+    "evaluate": "npm run build --silent && node dist/cli/evaluate.js",
+    "converge": "npm run build --silent && node dist/cli/converge.js",
+    "score": "npm run build --silent && node dist/cli/score.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

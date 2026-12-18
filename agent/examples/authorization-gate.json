@@ -1,0 +1,9 @@
+{
+  "title": "Customer balance lookup",
+  "story": "As a support agent, I want to look up a customer's balance, so that I can answer billing questions.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "The balance is shown for the selected customer." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "authorized", "authorizationRef": "SEC-EXAMPLE-1" }
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Loan pre-eligibility",
+  "story": "As a loan officer, I want applicants to be pre-screened automatically, so that I only review eligible cases.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Applicants under 21 years old are rejected." },
+    { "id": "AC-2", "text": "Applicants with a monthly income below 1000 are rejected." },
+    { "id": "AC-3", "text": "Applicants with a credit score of 700 or more are approved." },
+    { "id": "AC-4", "text": "Applicants with a credit score from 600 to 699 go to manual review." },
+    { "id": "AC-5", "text": "Applicants with a credit score below 600 are rejected." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

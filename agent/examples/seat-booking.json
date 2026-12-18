@@ -1,0 +1,12 @@
+{
+  "title": "Seat booking and cancellation",
+  "story": "As a traveler, I want to hold, book and cancel a seat on a flight, so that I can plan my trip.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "A seat can be held for 10 minutes while the traveler completes payment." },
+    { "id": "AC-2", "text": "A held seat cannot be booked by another traveler." },
+    { "id": "AC-3", "text": "A booked seat can be cancelled up to 24 hours before departure." },
+    { "id": "AC-4", "text": "A cancelled seat becomes available again." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

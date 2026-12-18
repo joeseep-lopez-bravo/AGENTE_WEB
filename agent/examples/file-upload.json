@@ -1,0 +1,11 @@
+{
+  "title": "Profile image upload",
+  "story": "As a user, I want to upload a profile image, so that other users recognize me.",
+  "acceptanceCriteria": [
+    { "id": "AC-1", "text": "Images up to 5 MB are accepted." },
+    { "id": "AC-2", "text": "Only JPG and PNG formats are allowed." },
+    { "id": "AC-3", "text": "Files larger than 5 MB are rejected with an error message." }
+  ],
+  "language": "en",
+  "dataAuthorization": { "classification": "synthetic" }
+}

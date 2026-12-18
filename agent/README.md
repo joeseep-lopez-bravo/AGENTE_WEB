@@ -1,0 +1,293 @@
+# Agente QA
+
+El agente que revisa historias de usuario y propone casos de prueba con técnicas ISTQB CTFL 4.0. Se puede usar de dos formas: **desde la terminal** (para probarlo y evaluarlo) o **como biblioteca**, que es como lo usa el [servidor local](../server) que atiende a la [web](../web).
+
+Todo lo que devuelve es una **propuesta**: el agente fija `reviewStatus: "proposed"` por sí mismo, diga lo que diga el modelo, y nunca aprueba nada.
+
+Requisitos: [docs/features/qa-agent/requirements.es.md](../docs/features/qa-agent/requirements.es.md) y [cadena de revisión](../docs/features/qa-agent-chain/requirements.es.md).
+
+## Probarlo en 1 minuto
+
+```bash
+cd agent
+npm install
+npm test                                              # sin clave: usa simulaciones
+export ICA_API_KEY=...                                # solo para llamadas reales
+npm run review -- examples/transfer-clear.json --md   # informe legible
+npm run review -- examples/login-ambiguous.json       # respuesta JSON
+```
+
+Código de salida: 0 completada, 1 fallida, 2 bloqueada por la puerta. Los ejemplos de [`examples/`](./examples) son sintéticos y cubren reglas claras con límites, una historia ambigua y contradictoria (en español), reglas de negocio combinadas, un intento de inyección de instrucciones y una historia sin criterios.
+
+## Qué operaciones ofrece
+
+Cada operación devuelve `completed`, `blocked` o `failed` y **nunca lanza una excepción**. Toda respuesta lleva `meta.model`, `meta.attempts`, `meta.latencyMs` y, si ICA lo devuelve, `meta.usage`.
+
+| Operación | Entrada | Salida |
+| --- | --- | --- |
+| `reviewStory`, `mode: "full"` (por defecto) | Una solicitud de revisión | Hallazgos, preguntas, supuestos, casos de prueba y brechas de cobertura. Es el comportamiento original. |
+| `reviewStory`, `mode: "analysis"` | Una solicitud de revisión | Lo mismo, pero `testCases` siempre vacío y ningún criterio tiene que tener caso. La respuesta lleva `mode: "analysis"`. |
+| `reviewStory`, `mode: "cases"` | Solicitud más `casesInput`: `closed`, `questions` (con respuestas), `findings`, `assumptions` (con decisión), `openItems` | Casos con `provisional` y `dependsOn` opcionales. |
+| `improveStory` | `original`, `findings`, `questions` (con `state` y respuesta), `assumptions` (con `decision`) | `title`, `story`, `acceptanceCriteria` (mismos ids), `changes` (`answer`, `assumption`, `reword`) y `openItems`. |
+| `verifyImprovement` | `original`, `findings` (con el estado de su pregunta), `improved` | `verdicts` (`resolved`, `partially_resolved`, `still_open`, cada uno con una cita literal salvo `still_open`) y `newProblems`. |
+| `computeClosure` | Estados de preguntas, hallazgos (con `severity` opcional), decisión humana, veredictos, problemas nuevos, decisiones de supuestos | `{ ready, missing, acceptedLimitations }`. Es una función pura y determinista. |
+
+**Cerrar una historia es un acto humano.** `computeClosure` solo dice si conviene ofrecerlo: una historia está lista cuando no quedan preguntas pendientes, ni hallazgos bloqueantes o mayores abiertos, ni supuestos sin decidir. Los hallazgos `minor` abiertos no bloquean y salen como *limitaciones aceptadas*.
+
+### Qué comprueba el agente en cada operación
+
+Cuando la respuesta del modelo incumple una regla, el modelo recibe **un intento de reparación** con los motivos; si sigue fallando, la respuesta es `failed` con `invalid_model_output` y nunca se muestra como resultado.
+
+- **Revisión.** Cada criterio citado existe, cada cita de un hallazgo aparece literal en su fuente, y (en `full` y `cases`) cada criterio tiene un caso o una brecha declarada. En `cases`: un caso provisional cita en `dependsOn` ids que existen; una historia cerrada no tiene casos provisionales; un caso con información faltante o un supuesto sin confirmar debe ser provisional; ningún caso se apoya en un supuesto que la persona marcó como incorrecto.
+- **Mejora.** Todo cambio `answer` cita una pregunta respondida y todo `assumption`, un supuesto confirmado; `before` y `after` son literales; toda parte editada tiene su cambio; los criterios conservan sus ids y no se añaden ni se quitan; toda pregunta sin responder o en "No aplica" es un punto abierto; y la **guarda anti-invención** ([src/chain/invention.ts](./src/chain/invention.ts)) no encuentra ningún número ni nombre propio que no esté en la historia original, los criterios, el contexto o las respuestas. Es una comprobación de vocabulario y números, no reconocimiento de entidades: su comentario de cabecera explica sus límites.
+- **Verificación.** Cada hallazgo recibe exactamente un veredicto, las citas son literales, y un hallazgo cuya pregunta quedó sin responder o en "No aplica" nunca es `resolved` (la respuesta se rechaza, no se corrige a la baja).
+- **Puerta.** Se ejecuta primero sobre todo el texto humano de cada operación (respuestas, comentarios, contexto, historia mejorada). Una credencial hace la respuesta `blocked` y el valor no se repite jamás.
+- **Idioma.** El de salida sigue el campo `language` de la solicitud original.
+
+## Rondas de revisión que terminan
+
+Una revisión real llegó a la ronda 7 con preguntas nuevas sin fin: cada ronda era independiente, sin tope y sin memoria, y las respuestas humanas volvían como texto que el modelo podía criticar de nuevo. Se arregló así (todo aditivo; una solicitud sin los campos nuevos se comporta como antes).
+
+| Campo de la solicitud | Regla |
+| --- | --- |
+| `round` | Entero de 1 a 50. Ausente significa ronda 1. |
+| `askedQuestions` | Hasta 100 textos de hasta 500 caracteres, sin vacíos: las preguntas ya hechas en rondas anteriores. |
+
+Solo importan en `analysis`; `full` y `cases` los aceptan y los ignoran.
+
+**Qué hace el agente en `analysis`** (recorta en lugar de hacer fallar la ronda, ver `trimRound` en [`src/review/output.ts`](./src/review/output.ts)):
+
+| Situación | Resultado |
+| --- | --- |
+| Más de 5 preguntas | Deja 5, priorizando los hallazgos más graves. |
+| Un hallazgo `minor` con pregunta | Se le quita la pregunta; el hallazgo se queda. |
+| Desde la ronda 3, un hallazgo no bloqueante con pregunta | Se le quita la pregunta. |
+| Una pregunta que repite una de `askedQuestions` | Se quita junto con su hallazgo (el hallazgo reportaba un tema ya preguntado). |
+| Casos de prueba escritos por el modelo | Se descartan, no se rechazan. |
+| Una lista ausente o `null` (por ejemplo, ya no quedaba nada que preguntar) | Se toma como lista vacía. |
+
+El prompt de `analysis` dice además que las aclaraciones del contexto (bajo los encabezados «Aclaraciones de la persona responsable de la historia:» o «Clarifications from the person responsible for the story:») son **decisiones**: no se vuelven a cuestionar, y solo puede reportarse una contradicción directa con otra parte de la historia.
+
+**Detector de repetidas** ([`src/contract/rounds.ts`](./src/contract/rounds.ts)). Es léxico y conservador: pasa a minúsculas, quita tildes y puntuación, descarta palabras vacías cortas y el plural final, y compara conjuntos de palabras (Jaccard ≥ 0,8, o ≥ 90 % de la pregunta más corta contenida en la otra). Dos preguntas que solo difieren en un número o en una palabra con mayúscula ("Gold" y "Silver") **no** se consideran repetidas. No detecta reformulaciones con otras palabras ni traducciones: eso depende del prompt.
+
+### Medir la convergencia: `npm run converge`
+
+```bash
+npm run converge                                   # 5 historias que producen preguntas, hasta 5 rondas
+npm run converge -- --stories login-ambiguous,discount-rules --max-rounds 4 --concurrency 2
+npm run converge -- --help                         # opciones; funciona sin ICA_API_KEY
+```
+
+Usa ICA real y necesita `ICA_API_KEY`. Para cada historia: ronda 1 de análisis; después responde **cada punto abierto** con una respuesta neutra fija —cada pregunta, esté en la lista `questions` o dentro de un hallazgo (el modelo usa las dos formas), y cada hallazgo bloqueante o mayor que no pregunta nada—, añade el bloque de aclaraciones al contexto (mismo formato que la web) y lanza la ronda siguiente con `round` y `askedQuestions`. Se detiene cuando una ronda no deja **nada abierto** o al llegar a `--max-rounds`.
+
+Cómo leer la salida: una fila por historia y ronda.
+
+| Columna | Significado |
+| --- | --- |
+| `blocker`, `major`, `minor` | Hallazgos de la ronda por severidad. |
+| `questions` | Preguntas distintas que hizo la ronda, en la lista y dentro de los hallazgos (cada una cuenta una vez). |
+| `noQuestion` | Hallazgos bloqueantes o mayores que no hacen ninguna pregunta. La web los muestra como "Problema sin pregunta" y bloquean el cierre igual que una pregunta. |
+| `repeated` | Preguntas que repiten una anterior. El agente las quita antes de devolver, así que una ronda completada muestra 0. Un valor mayor que 0 significa que una repetición se coló. Objetivo: 0. |
+| `nothingOpen` | `yes` si no queda ninguna pregunta ni hallazgo bloqueante abierto: la historia se puede cerrar. Es lo que mide la convergencia. |
+| `status` | `completed`, o `failed:<código>` / `blocked:<motivo>`; una ronda fallida o bloqueada detiene esa historia. |
+
+El resumen lista las historias que llegaron a una ronda con nada abierto en 3 rondas o menos (objetivo provisional: 80 % o más), dentro del máximo, y las que nunca. La salida completa se guarda en `evaluations/converge-<modelo>-<hora>.json`.
+
+## El contrato
+
+Fuente de verdad: [`src/contract/schemas.ts`](./src/contract/schemas.ts) (y `chain.ts`, `closure.ts`, `rounds.ts`, `execution.ts`, `run.ts`). Versión **0.5.0**: reemplaza las operaciones de ejecución web de la 0.4.0 (`planExecution`, `healStep`) por el bucle adaptativo (`decideNextAction`) y cambia las formas de la ejecución (traza en lugar de pasos y reparaciones); esas formas son internas de este repositorio. Las operaciones de revisión no cambiaron: toda solicitud, ejemplo y respuesta de la 0.2.0, la 0.3.0 y la 0.4.0 sigue validando (también los archivos de casos exportados con esas versiones).
+
+| Tipo | Para qué |
+| --- | --- |
+| `ReviewRequest` | Historia, criterios, contexto opcional, idioma, la autorización de datos declarada, y opcionalmente `mode`, `casesInput`, `model`, `round`, `askedQuestions`. |
+| `ReviewResponse` | Una de `completed`, `failed` o `blocked`. Una respuesta fallida o bloqueada nunca lleva resultados. |
+
+Reglas que imponen los esquemas:
+
+- Los datos son `synthetic` o `authorized`; los autorizados exigen un `authorizationRef`.
+- `model` es opcional: 1 a 100 caracteres entre letras, dígitos y `._:/-`.
+- Todo lo devuelto tiene `reviewStatus: "proposed"`.
+- Un hallazgo de ambigüedad debe incluir una pregunta, salvo en una respuesta `analysis`.
+- Un caso necesita al menos una fuente, una técnica con su justificación y al menos un paso.
+- Un resultado esperado nulo debe explicarse en `missingInformation`.
+- Los ids son únicos, y los casos solo pueden referirse a supuestos existentes.
+
+La lista de técnicas es un conjunto de trabajo: verifícala contra el temario oficial CTFL 4.0 antes de depender de ella.
+
+## Usarlo como biblioteca
+
+El punto de entrada es [`src/index.ts`](./src/index.ts) (`dist/index.js` y `dist/index.d.ts` tras `npm run build`). Un paquete hermano lo declara como `"@hackaton/qa-agent": "file:../agent"`.
+
+Exporta `reviewStory`, `improveStory`, `verifyImprovement`, `decideNextAction`, `buildObservation`, `exploreSite`, `runCases`, `exportPlaywrightSpec`, `computeClosure`, `loadConfig`, `ConfigError`, `IcaClient`, `IcaError`, `renderMarkdown`, el contrato completo (esquemas, tipos, `CONTRACT_VERSION`, `ERROR_CODES`) y las constantes de rondas y modelos. La web lee el contrato, incluido `computeClosure`, mediante su alias `@contract`, así que todo lo que hay bajo [`src/contract`](./src/contract) está libre de APIs de Node.
+
+Todas las operaciones aceptan una `signal` (`AbortSignal`) opcional. Si se aborta, se cancela la llamada a ICA en curso y no se inicia ningún intento de reparación. El servidor lo usa para dejar de gastar tokens cuando el navegador se desconecta.
+
+## Elegir el modelo por solicitud
+
+Toda operación usa `request.model` si la solicitud lo trae, y el modelo configurado (`QA_AGENT_MODEL`) si no. `improveStory` y `verifyImprovement` lo leen de `original.model`. Es el modelo que se usa en la llamada a ICA, en la puerta y en `meta.model`. Los prompts no cambian: el id del modelo nunca forma parte del texto enviado, así que los *hashes* de los prompts y las etiquetas de ejecución de las evaluaciones siguen igual. El agente sigue sin enviar `temperature`.
+
+La puerta se aplica al modelo realmente usado, así que un modelo pedido en la solicitud **nunca la relaja**:
+
+- Un modelo restringido (`rits/*`) en la solicitud se responde `blocked` con `model_not_permitted` antes de cualquier llamada a ICA.
+- Con datos `authorized`, el modelo de la solicitud debe estar en `QA_AGENT_AUTHORIZED_MODELS`.
+
+| Exportación | Para qué |
+| --- | --- |
+| `VALIDATED_MODELS` | `["gpt-6.1-terra", "claude-sonnet-5-5"]`: los modelos de la [evaluación de la fase 2](../docs/features/qa-agent/phase2-evaluation.md). Un modelo fuera de la lista funciona, pero no se puntuó con el conjunto de calidad. |
+| `isRestrictedModel(modelo)` | La regla de prefijo de la puerta (`rits/`, sin distinguir mayúsculas). Un servidor la usa para no ofrecer ids restringidos. |
+| `isValidModelId(modelo)` | La regla de caracteres y longitud de `model`. |
+
+El agente no decide qué modelos ofrece una instalación: esa lista la tiene el [servidor](../server/README.md) (`QA_AGENT_SELECTABLE_MODELS`).
+
+### Añadir y validar un modelo
+
+1. **Ofrecerlo a la aplicación.** Añade su id a `QA_AGENT_SELECTABLE_MODELS` en el servidor (separado por comas, máximo 20, nunca `rits/*`) y reinicia. Mientras no esté evaluado, la interfaz lo marca como "sin validar".
+2. **Evaluarlo** contra el conjunto de calidad: `npm run evaluate -- --model <id>` (llamadas reales a ICA; guarda en `evaluations/`), luego `npm run score -- evaluations/<archivo>.json`, y compara con [`golden/thresholds.json`](./golden/thresholds.json) y la [puerta de calidad](../docs/features/qa-agent/quality-gate.md).
+3. **Registrarlo.** Si pasa, anota el resultado en el documento de evaluación y añade el id a `VALIDATED_MODELS` en [`src/contract/schemas.ts`](./src/contract/schemas.ts). Si el modelo está aprobado para datos autorizados, añádelo también a `QA_AGENT_AUTHORIZED_MODELS`, **después** de que Seguridad/TI lo confirme.
+
+## Ejecución web de los casos: bucle adaptativo (contrato 0.5.0)
+
+Requisitos y criterios: [`docs/features/qa-agent-web-execution`](../docs/features/qa-agent-web-execution/requirements.md) (X-38 a X-48). El agente **no tiene navegador**: habla con uno a través del puerto `BrowserDriver`; el adaptador real (Playwright) vive en el servidor y los tests usan uno falso. Todo lo que devuelve el modelo es una propuesta que se valida y **nunca se ejecuta como código**; el veredicto lo calcula el *runner* a partir de lo que dice el *driver*.
+
+No hay un plan de antemano: para cada caso el agente **observa la página real, decide UNA acción, la ejecuta y vuelve a observar** (menú, buscador, enlaces, cerrar un aviso que tapa la página) hasta poder comprobar el resultado esperado.
+
+| Pieza | Qué hace |
+| --- | --- |
+| `decideNextAction(input, deps)` | El caso (título, precondiciones, datos, pasos, resultado esperado) + `observation {url, title, snapshot}` + `history` (últimas 12 acciones) + `remainingActions` + nombres de datos de prueba + `dataAuthorization` → `completed` con `decision` = `{kind: "act", step, reason}`, `{kind: "ready_to_check", checks, reason}` o `{kind: "cannot_continue", reason}`; o `failed` / `blocked` como las demás operaciones (misma puerta, mismo `model`, un intento de reparación). `reason` es una frase en español que se muestra en vivo. Una acción solo puede actuar sobre algo que la observación muestra (si no, se repara una vez): así no inventa «Auriculares inalámbricos» en una página que no los tiene. |
+| `buildObservation(rawAriaSnapshot, {url, title})` | Función pura que el *driver* del servidor usa para armar lo que lee el modelo: URL y título, un aviso si la página parece un muro de robots o CAPTCHA, los **diálogos** (tapan la página), la **búsqueda**, la **navegación**, los encabezados y el resto de elementos interactivos. Nombres a 80 caracteres (un nombre cortado termina en `…` y se busca por prefijo), duplicados fusionados con su cantidad (`(x3)`: el modelo elige con `index`), 7.000 caracteres como máximo, conservando siempre la caja de búsqueda y la navegación principal aunque la página tenga miles de elementos. |
+| `exploreSite({driver, baseUrl, maxPages, signal})` | Lee la app sin cambiarla (solo enlaces visibles del mismo origen, hasta 8 páginas). **Ya no es necesaria**: solo da al agente la lista de páginas (URL y título) en su primera decisión de cada caso. Si falla, `exploration: "failed"` y nunca lanza. |
+| `runCases({cases, driver, deps, baseUrl, dataAuthorization, testData, model, signal, onEvent, tokenBudget, ...})` | Ejecuta el bucle de cada caso; devuelve un `RunResult` (esquema `RunResultSchema`). |
+| `exportPlaywrightSpec(cases, {baseUrl})` | Genera de forma determinista un archivo `@playwright/test` **desde la traza**, sin modelo. |
+
+**Pasos** (`ExecutionStepSchema`): conjunto cerrado `goto`, `click`, `fill`, `select`, `press`, **`dismiss_overlay`**, **`scroll`**, `expect_visible`, `expect_text`, `expect_url`. Un destino es `{role, name}` (rol de un conjunto cerrado), `{label}` o `{text}`, con un `index` opcional (0 a 20) para elegir entre varias coincidencias; no hay CSS, scripts, código libre, subida ni descarga. `goto` y `expect_url` aceptan una ruta o una URL http(s); el *runner* y el exportador rechazan otro origen. Cada paso lleva `advances` (reemplaza a `caseStep`): el número del paso del caso al que sirve, o `"obstacle"` si solo quita algo que tapa la página (un aviso, un diálogo de ubicación). Las comprobaciones solo pueden llevar un número. El valor de `fill`/`select` es un literal o un único `{{nombre}}`. Una acción nunca es una comprobación y una decisión `ready_to_check` solo lleva comprobaciones. **`dismiss_overlay`** (X-67) no lleva destino y siempre es un obstáculo: el *driver*, no el modelo, prueba en orden Escape, un control de cierre dentro del diálogo o *overlay* de arriba, los elementos con «close» o «dismiss» en su clase o id, y un clic en el fondo, y dice cuál funcionó (nunca toca algo de la lista de seguridad). **`scroll`** (`direction: down|up`, una pantalla) no lleva destino y no avanza nada por sí solo (X-71).
+
+**Veredictos** (`runCases`), calculados solo con los resultados del *driver* para las comprobaciones **aceptadas**:
+
+- `passed`: se ejecutó al menos una comprobación aceptada, **anclada en el resultado esperado**, y todas se cumplieron.
+- `failed`: el agente llegó al lugar y una comprobación no se cumplió (con paso, esperado, observado y su imagen).
+- `blocked`: no pudo llegar: una **muralla** (CAPTCHA o robots, error del sitio), un `cannot_continue` aceptado tras la política de persistencia (más abajo), bucle, **deriva**, límite, app inalcanzable, navegación fuera del sitio, falta un dato de prueba (al usarlo) o presupuesto agotado. El motivo dice, en español, qué dijo el agente y **qué formas probó**.
+- `failed` también cubre **llegó al lugar del caso pero lo que el caso necesita no está** (X-72): un producto buscado que el sitio no tiene termina `failed` («Llegó al lugar del caso (paso 2 de 3) pero no encontró lo que el caso necesita: …»), nunca `blocked`.
+
+**Regla de anclaje (X-41).** Una comprobación se acepta solo si su texto o destino aparece en el caso (título, pasos, resultado esperado o datos de prueba), comparando sin acentos, sin mayúsculas y sin puntuación, y leyendo igual singular y plural (se ignora una «s» final en palabras de más de 3 letras). Si no, se rechaza (`refused` en la traza), se le dice al agente por qué y **nunca** puede hacer pasar un caso. Una URL se ancla si alguna palabra de su ruta está en el caso.
+
+**Avance del caso (X-49 a X-51).** El agente se mantiene en el caso porque el *runner* (y no el modelo) lleva la cuenta, con una función pura (`src/execution/tracker.ts`):
+
+- *Paso alcanzado*: el más alto al que llegó una acción que **funcionó**. Una acción puede servir al paso actual, al siguiente o volver uno atrás; saltarse pasos o volver más atrás se rechaza con el motivo y qué hacer. Un rechazo es una decisión fallida: el agente lo lee en su historial y cuenta para las 3 fallas seguidas.
+- *Obstáculos* (X-70): un clic, una tecla o `dismiss_overlay` pueden ser `"obstacle"`; máximo **6 seguidos y 10 por caso** (los que fallan también cuentan). **Ya no cuentan para la deriva**: despejar un aviso no es vagar. Un `scroll` es neutro: no gasta obstáculo, no exige paso y sí cuenta para la deriva. Se etiquetan en la traza y en el spec.
+- *Deriva*: si pasan **8 acciones sin llegar a un paso nuevo** (valen acciones que fallan, se rechazan, respuestas inválidas y *scrolls*; no los obstáculos), el caso queda `blocked` con «El agente no avanza hacia el caso…», con el paso al que llegó y lo último que intentó; la traza se conserva. El primer paso alcanzado reinicia la cuenta, así que un agente que vaga necesita 9 acciones.
+- *Persistencia* (X-69, X-72): el agente **no se rinde al primer obstáculo**. Un `cannot_continue` se acepta de inmediato solo si la observación trae el aviso de **robots/CAPTCHA** o de **error del sitio**, o si el caso ya **ejecutó 8 acciones**. Si no, **las dos primeras respuestas se rechazan** con una guía que lista, a partir de la traza, las formas que todavía no probó (clic por texto con un destino `{text}` o una línea `CLICKABLE`, Escape, `dismiss_overlay`, *scroll*, rodear el obstáculo con el buscador o un `goto`; Escape y `dismiss_overlay` solo si se informa una ventana encima) y **la tercera seguida se acepta**. Cada rechazo es una **nota `give_up`** en la traza (estado `refused`, sin paso, con la razón del agente y la guía): no cuenta como acción fallida ni rompe la regla de las 3 fallas seguidas, pero **cada decisión gasta tokens y cuenta en el presupuesto**. Si lo aceptado ocurre **en el lugar del caso** (todos los pasos menos, quizá, el último ya trabajados), el caso termina `failed`; si no, `blocked`. La guía del modelo le pide, estando allí, pedir `ready_to_check` con comprobaciones que citen el resultado esperado: el navegador dice la verdad y el veredicto es `failed`. Tras un destino no encontrado, la guía sugiere otro tipo de destino (texto, etiqueta, `index`) y `dismiss_overlay` si hay una ventana encima.
+- *Cobertura antes de comprobar (X-52)*: `ready_to_check` se rechaza si quedan pasos del caso sin trabajar, y la respuesta los lista con su texto. La comprobación que verifica el último paso lo cubre, porque ese paso suele ser la comprobación misma.
+- *Resultado esperado (X-52)*: con `expectedResult`, al menos una comprobación aceptada debe citarlo (la frase completa, o todas sus palabras, en cualquier orden, con las reglas de arriba; una palabra de 3 letras o menos solo vale como palabra completa). Si no, se rechaza y el caso no puede pasar. Sin `expectedResult` se usa el anclaje al caso completo.
+- Cada decisión recibe el caso entero y `progress {done, current, next, total, obstaclesUsed}`; el evento `case_progress {caseId, reached, total}` avisa en vivo y el resultado trae `reached` y `totalSteps`.
+
+**Lista de seguridad (X-48).** Se rechaza un clic cuyo destino parece comprar, pagar, confirmar un pedido o eliminar/cerrar la cuenta («buy now», «place order», «pay», «confirm payment», «delete account», «comprar ahora», «realizar pedido», «pagar», «eliminar cuenta»…) salvo que ese texto exacto esté en el caso. Un rechazo es una decisión fallida: el agente recibe el motivo.
+
+**Límites** (constantes exportadas): 20 casos por ejecución, **25 acciones por caso** (cada decisión que propone algo cuenta, se ejecute o se rechace), 10 s por paso, **30 min** por ejecución y un **presupuesto de tokens** (`tokenBudget`, por defecto 400.000; el servidor lo fija con `QA_AGENT_EXEC_TOKEN_BUDGET`). **Detección de bucles:** 3 acciones seguidas que fallan o se rechazan, o la misma acción dos veces en la misma URL, terminan el caso como `blocked`. **Presupuesto:** se suma el uso de cada llamada al modelo; al superarlo, el caso en curso y los siguientes quedan `blocked` con ese motivo y se conservan los resultados parciales (`budgetExhausted`, `usage`, `tokenBudget` van en el resultado). `runCases` solo puede bajar los límites (opción `limits`) y lanza `RunInputError` antes de abrir nada (21 casos, ids repetidos, URL base o presupuesto no válidos). Abortar la `signal` cancela rápido, cierra el navegador (siempre, en `finally`, con 5 s de tope) y conserva lo ya ejecutado.
+
+**Coste.** Una decisión envía unos 9.600 a 16.400 caracteres (prompt de sistema ≈ 7.200, observación ≤ 7.000 con la sección `CLICKABLE`, caso, progreso e historial el resto): del orden de 2.400 a 4.100 tokens de entrada y ~100 de salida. Un caso que gasta sus 25 acciones cuesta como máximo ≈ 105.000 tokens; los rechazos de rendición (a lo sumo 2 por tanda) son decisiones extra de ≈ 3.000 a 4.000 tokens cada una y también cuentan, así que el peor caso con persistencia ronda 115.000 a 125.000 tokens (más del doble si cada respuesta necesitara reparación). El presupuesto de 400.000 alcanza para unos 3 casos así de largos o unas 100 decisiones normales.
+
+**Datos de prueba** (`testData`: nombre → valor). El *runner* sustituye el valor justo antes de `driver.perform`. Ningún valor aparece en una solicitud a ICA (el texto del caso se enmascara como `(test data nombre)` y **la observación se limpia**, porque la página puede mostrar lo que se escribió), ni en eventos, mensajes de error, traza o resultados (se reemplaza por `[redacted]`). Un nombre usado sin valor, o con valor en blanco, bloquea el caso en ese momento.
+
+**Traza** (`CaseResult.trace`): cada decisión que llegó al *runner*, con `index`, `advances`, `action`, `description` (con `{{marcadores}}`), `reason` (la frase del agente), `status` (`ok`, `failed` o `refused`), `observed`, `screenshot` (id de la imagen tomada justo DESPUÉS del paso, sea cual sea su resultado; falta en un paso `refused` y cuando no se pudo tomar) y el `step` tal como se propuso.
+
+**Eventos** (`onEvent`, `RunEventSchema`): `run_started`, `exploration_finished`, `case_started`, `case_progress {caseId, reached, total}`, `step_started {caseId, index, description, reason, advances}`, `step_finished {caseId, index, status, observed?, screenshot?}`, `case_finished`, `run_finished`. Un *listener* que lanza no detiene la ejecución.
+
+**Exportar el spec (X-45).** Sale de la traza: solo los pasos que funcionaron más las comprobaciones aceptadas que se ejecutaron (una que no se cumplió se queda: repetirla muestra el defecto), con la razón del agente como comentario: `// Case step N: …` o `// Obstacle (a dialog or banner that blocked the page): …`. Un test por caso con `getByRole` / `getByLabel` / `getByText` (coincidencia exacta; por prefijo si el nombre quedó cortado con `…`; `.nth(i)` si hay `index`), `toBeVisible`, `toContainText` y `toHaveURL`. Los marcadores `{{usuario}}` se leen de `TEST_DATA_USUARIO`; la base, de `BASE_URL`. Un caso sin comprobación aceptada, o con un paso que sale del origen, se escribe como `test.fixme`.
+
+**Qué se eliminó.** `planExecution` y `healStep` (y sus esquemas, `effectivePlan` y el concepto «reparado») ya no existen: el bucle los reemplaza (X-45). Nadie más los usaba.
+
+### El puerto `BrowserDriver`
+
+Definido en [`src/execution/driver.ts`](./src/execution/driver.ts); el contrato completo del adaptador está documentado ahí.
+
+| Método | Descripción |
+| --- | --- |
+| `open(url, {timeoutMs})` | Navega. `blocked_navigation` si el host no está permitido; `error` si no responde. |
+| `reset()` | Limpia cookies y almacenamiento; cada caso empieza limpio. |
+| `snapshot()` | `{url, title, text}`: la observación que lee el modelo, armada con `buildObservation` (≤ 7.000 caracteres). Nunca una imagen. |
+| `visibleLinks()` | URLs absolutas de los enlaces visibles; el filtro de origen lo hace el agente. |
+| `perform(step, {value?, timeoutMs})` | `{ok: true}` o `{ok: false, kind, observed?}` con `kind` = `target_not_found`, `check_failed`, `blocked_navigation` o `error`. Los `expect_*` los decide el *driver* (`urlMatches` está exportado) y el *runner* los convierte en veredicto. |
+| `screenshot(label)` | Guarda una imagen de la parte visible y devuelve su id (nombre de archivo). El *runner* la pide **después de cada paso ejecutado** (no de uno rechazado), con su propio límite de 5 s aparte del límite del paso, y la omite si la ejecución se canceló. Si lanza o tarda demasiado, el paso solo queda «sin imagen»: su estado no cambia. No cuenta para el presupuesto de tokens, y ninguna imagen ni su id llegan al modelo. |
+| `close()` | Cierra el navegador; idempotente. |
+
+Las pruebas (`test/execution-*.test.ts`) usan un `BrowserDriver` y un cliente ICA falsos: ninguna abre un navegador ni llama a la red.
+
+## La puerta de autorización
+
+`evaluateGate` ([`src/gate`](./src/gate/index.ts)) se ejecuta antes de enviar nada a ICA. Una solicitud bloqueada devuelve una respuesta `blocked` con la validación necesaria; no se envía nada.
+
+| Motivo | Cuándo |
+| --- | --- |
+| `credentials_detected` | Un campo parece contener una clave, token, contraseña o clave privada. La respuesta nombra el campo, nunca el valor. |
+| `model_not_permitted` | El modelo realmente usado está restringido por ICA (`rits/*`) o no está en la lista aprobada para datos autorizados. |
+| `authorization_missing` | Se envían datos autorizados pero ningún modelo está aprobado para ellos en este entorno. |
+
+Límites conocidos:
+
+- No puede verificar un `authorizationRef`; hace cumplir la declaración más la configuración de modelos aprobados. La autorización real la dan el dueño de la información y Seguridad/TI.
+- La detección de credenciales es heurística: bloquea formas reconocibles de claves y asignaciones con un valor que parece secreto, y acepta texto normal como "Contraseña: mínimo 8 caracteres". Puede perder secretos poco comunes, así que revisa las entradas antes de enviarlas.
+
+## Configuración
+
+| Variable | Para qué sirve |
+| --- | --- |
+| `ICA_API_KEY` | Obligatoria. Clave de desarrollador de ICA. Expórtala solo en tu terminal. |
+| `ICA_BASE_URL` | Opcional. Debe ser https y un host `ibm.com`. Por defecto, la API de producción de ICA. |
+| `ICA_ALLOW_CUSTOM_HOST` | Opcional. `true` permite un host que no sea ibm.com. Úsalo solo si Seguridad/TI lo confirmó. |
+| `ICA_TIMEOUT_MS` | Opcional. Tiempo máximo por solicitud en ms, entre 1000 y 600000. Por defecto 180000, porque una revisión completa es una generación larga. |
+| `QA_AGENT_MAX_TOKENS` | Opcional. Límite de tokens de salida, mínimo 256. Por defecto 16000. Los modelos de razonamiento gastan parte pensando; con 8000 una revisión de nueve casos se cortó. |
+| `QA_AGENT_MODEL` | Opcional. Por defecto `gpt-6.1-terra`; `claude-sonnet-5-5` también se evaluó. |
+| `QA_AGENT_AUTHORIZED_MODELS` | Opcional, separado por comas. Modelos confirmados con Seguridad/TI para datos autorizados. Vacío significa que solo se aceptan datos sintéticos. |
+
+## Cómo funciona una revisión
+
+Código en [`src/review`](./src/review):
+
+1. La solicitud se valida y pasa por la puerta. Si no, no se envía nada a ICA.
+2. El prompt lleva la guía de técnicas ISTQB. La historia viaja como JSON dentro de etiquetas `<story_input>` y se trata como **datos, nunca como instrucciones**.
+3. La respuesta debe ser un objeto JSON que cumpla el contrato. El agente además comprueba que cada criterio citado existe, que cada cita aparece literal en su fuente y que la cobertura está contabilizada.
+4. Si la respuesta falla una comprobación, el modelo recibe un intento de reparación con los motivos. Si sigue fallando, la respuesta es `failed` con `invalid_model_output`.
+5. El agente fija `reviewStatus: "proposed"` por sí mismo.
+
+Detalles que conviene saber:
+
+- Algunos modelos de ICA rechazan parámetros de muestreo (`claude-sonnet-5-5` solo acepta `temperature=1`), por eso el agente no envía `temperature`: la consistencia viene del prompt, el esquema y la validación.
+- ICA sirve solicitudes idénticas desde una caché: cinco ejecuciones iguales dieron resultados idénticos, con 3 s de latencia tras una primera llamada de 20 a 90 s. Por eso `npm run evaluate` añade una etiqueta de ejecución a cada repetición, para que cada una sea una llamada real.
+- Si la respuesta se corta por el límite de tokens, no se repara (reenviarla repetiría el corte): falla enseguida y el mensaje dice que hay que subir `QA_AGENT_MAX_TOKENS`.
+
+## Comandos
+
+```bash
+npm install
+npm test
+npm run typecheck
+npm run ica:smoke                     # un prompt sintético por la puerta y el cliente de ICA
+npm run review -- <solicitud.json> [--md]
+npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <a,b>]   # todos los ejemplos; guarda en evaluations/
+npm run score -- <evaluations/archivo.json>      # recall, veredictos y cobertura contra golden/, con umbrales provisionales
+npm run converge -- [--stories <a,b>] [--max-rounds <n>] [--model <id>] [--concurrency <n>]
+```
+
+La carpeta [`golden/`](./golden) tiene una clave de respuestas por ejemplo (defectos plantados, veredictos aceptables, técnicas esperadas) y `thresholds.json`. Ver la [puerta de calidad](../docs/features/qa-agent/quality-gate.md). La clave de ICA se lee de la variable `ICA_API_KEY` y no debe guardarse jamás en este repositorio.
+
+## Estructura
+
+```
+agent/
+  src/
+    index.ts          entrada de la biblioteca
+    config.ts         variables de entorno
+    contract/         esquemas, cierre, rondas, pasos y resultados de ejecución (sin APIs de Node: la web los importa)
+    gate/             puerta de autorización y detección de credenciales
+    ica/              cliente de ICA y sus errores
+    review/           prompts, validación y ejecución de la revisión
+    chain/            mejorar y verificar, y la guarda anti-invención
+    execution/        decidir la acción siguiente, observación, bucle del caso, explorar, exportar el spec y el puerto BrowserDriver (sin navegador)
+    evaluation/       resumen, puntuación y bucle de convergencia
+    cli/              review, evaluate, score, converge, ica-smoke
+  examples/           16 historias sintéticas
+  golden/             claves de respuestas y umbrales
+  test/               pruebas con clientes de ICA simulados
+```
+
+Para añadir una capacidad nueva con seguridad, ver [extender el agente](../docs/features/qa-agent/extending-the-agent.md).
