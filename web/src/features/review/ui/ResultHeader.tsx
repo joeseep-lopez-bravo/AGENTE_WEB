@@ -1,3 +1,20 @@
+import type { ReactNode } from "react";
+import { motion } from "motion/react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
+  Copy,
+  Download,
+  HelpCircle,
+  ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
 import {
   COUNT_LABEL,
   RESULT_VIEW_LABEL,
@@ -6,28 +23,56 @@ import {
   modelDisplayName,
   reviewProgress,
   stageModels,
+  type CompletedState,
   type ProgressLine,
   type ResultView,
   type RoundComparison,
   type RoundCounts,
-  type CompletedState,
 } from "../index";
 import { useModelChoice } from "./context";
 import { Disclosure } from "./Disclosure";
 import { FocusHeading } from "./FocusHeading";
 import { ModelSelect } from "./ModelSelect";
 
+const EXECUTIVE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 const COUNT_KEYS = ["problems", "questions", "testCases", "criteriaWithoutTest"] as const;
-/** Before any case exists only these two counts mean something: "criteria without a test" would be every criterion. */
 const ANALYSIS_COUNT_KEYS = ["problems", "questions"] as const;
-const COUNT_TEST_ID: Record<(typeof COUNT_KEYS)[number], string> = {
+type CountKey = (typeof COUNT_KEYS)[number];
+
+const COUNT_TEST_ID: Record<CountKey, string> = {
   problems: "count-problems",
   questions: "count-questions",
   testCases: "count-test-cases",
   criteriaWithoutTest: "count-criteria-without-test",
 };
 
-/** Text for one change against the previous round. Words, never color. */
+function countIcon(key: CountKey): ReactNode {
+  switch (key) {
+    case "problems":
+      return <AlertTriangle size={18} aria-hidden="true" />;
+    case "questions":
+      return <HelpCircle size={18} aria-hidden="true" />;
+    case "testCases":
+      return <ClipboardCheck size={18} aria-hidden="true" />;
+    case "criteriaWithoutTest":
+      return <ShieldAlert size={18} aria-hidden="true" />;
+  }
+}
+
+function verdictIcon(tone: string): ReactNode {
+  switch (tone) {
+    case "positive":
+      return <CheckCircle2 size={22} aria-hidden="true" />;
+    case "warning":
+      return <AlertTriangle size={22} aria-hidden="true" />;
+    case "negative":
+      return <XCircle size={22} aria-hidden="true" />;
+    default:
+      return <Activity size={22} aria-hidden="true" />;
+  }
+}
+
 function describeChange(label: string, previous: number, current: number): string {
   if (previous === current) {
     return `${label}: sin cambios (${current})`;
@@ -40,7 +85,9 @@ export function describeRoundChange(comparison: RoundComparison, withCases = tru
   if (!comparison.changed) {
     return "Sin cambios respecto a la ronda anterior.";
   }
-  const parts = (withCases ? COUNT_KEYS : ANALYSIS_COUNT_KEYS).map((key) => describeChange(COUNT_LABEL[key], comparison[key].previous, comparison[key].current));
+  const parts = (withCases ? COUNT_KEYS : ANALYSIS_COUNT_KEYS).map((key) =>
+    describeChange(COUNT_LABEL[key], comparison[key].previous, comparison[key].current),
+  );
   return `Respecto a la ronda anterior: ${parts.join("; ")}.`;
 }
 
@@ -49,16 +96,13 @@ interface ResultHeaderProps {
   readonly counts: RoundCounts;
   readonly comparison: RoundComparison | null;
   readonly pendingQuestions: number;
-  /** False while the result has no test cases: the header then counts problems and questions only (CH-25). */
   readonly withCases: boolean;
-  /** The compact "what comes next" line (CH-26), or `null` when the chain does not apply to this result. */
   readonly progress: { readonly line: ProgressLine; readonly target: ResultView | null } | null;
   readonly onGoToView: (view: ResultView) => void;
   readonly onCopyPending: () => void;
   readonly onExport: () => void;
 }
 
-/** The answer first: verdict, proposal label, four counts, two actions and one progress line (W-09). */
 export function ResultHeader({
   state,
   counts,
@@ -75,7 +119,6 @@ export function ResultHeader({
   const verdict = buildVerdict(response.assessment);
   const progress = formatReviewProgress(reviewProgress(review));
   const { meta } = response;
-  // Each later stage names its own model: a change made in the result applies to the next step only (AC-M5).
   const models = stageModels(response, state.chain);
   const stages = [
     { label: "Modelo de la mejora", model: models.improvement },
@@ -86,25 +129,34 @@ export function ResultHeader({
 
   return (
     <div className={`result-header result-header-${verdict.tone}`} data-test-id="result-header">
-      <p className="eyebrow">
-        Resultado de la revisión
-        {round > 1 ? (
-          <>
-            {" "}
-            <span className="chip chip-round" data-test-id="round-label">
-              Ronda {round}
-            </span>
-          </>
-        ) : null}
-      </p>
-      <FocusHeading id="result-heading" testId="result-heading">
-        <span data-test-id="verdict">{verdict.label}</span>
-      </FocusHeading>
+      <div className="result-header-top">
+        <div>
+          <p className="eyebrow">
+            Resultado de la revisión
+            {round > 1 ? (
+              <>
+                {" "}
+                <span className="chip chip-round" data-test-id="round-label">
+                  Ronda {round}
+                </span>
+              </>
+            ) : null}
+          </p>
+          <div className="verdict-title-wrap">
+            <span className="verdict-icon">{verdictIcon(verdict.tone)}</span>
+            <FocusHeading id="result-heading" testId="result-heading">
+              <span data-test-id="verdict">{verdict.label}</span>
+            </FocusHeading>
+          </div>
+        </div>
+        <p className="proposal-banner" data-test-id="proposal-label">
+          <UserCheck size={15} aria-hidden="true" />
+          Propuesta pendiente de revisión humana
+        </p>
+      </div>
+
       <p className="verdict-explanation" data-test-id="verdict-explanation">
         {verdict.explanation}
-      </p>
-      <p className="proposal-banner" data-test-id="proposal-label">
-        Propuesta pendiente de revisión humana
       </p>
 
       {comparison === null ? null : (
@@ -114,15 +166,27 @@ export function ResultHeader({
       )}
 
       <ul className="counts" aria-label="Resumen" data-test-id="counts">
-        {(withCases ? COUNT_KEYS : ANALYSIS_COUNT_KEYS).map((key) => (
-          <li key={key} className="count" data-test-id={COUNT_TEST_ID[key]}>
-            <span className="count-value">{counts[key]}</span> <span className="count-label">{COUNT_LABEL[key]}</span>
-          </li>
+        {(withCases ? COUNT_KEYS : ANALYSIS_COUNT_KEYS).map((key, index) => (
+          <motion.li
+            key={key}
+            className={`count count-${key}`}
+            data-test-id={COUNT_TEST_ID[key]}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: index * 0.045, ease: EXECUTIVE_EASE }}
+          >
+            <span className="count-icon">{countIcon(key)}</span>
+            <span className="count-body">
+              <span className="count-value">{counts[key]}</span>{" "}
+              <span className="count-label">{COUNT_LABEL[key]}</span>
+            </span>
+          </motion.li>
         ))}
       </ul>
 
       {next === null ? null : (
         <p className="next-step" data-test-id="chain-progress">
+          <Sparkles size={16} aria-hidden="true" />
           <strong data-test-id="chain-progress-text">{next.line.text}</strong>
           {next.line.note === null ? null : (
             <>
@@ -140,6 +204,7 @@ export function ResultHeader({
                 onClick={() => onGoToView(target)}
               >
                 Ir a {RESULT_VIEW_LABEL[target]}
+                <ArrowRight size={14} aria-hidden="true" />
               </button>
             </>
           )}
@@ -155,9 +220,11 @@ export function ResultHeader({
           data-test-id="copy-pending-questions"
           onClick={onCopyPending}
         >
+          <Copy size={15} aria-hidden="true" />
           Copiar preguntas pendientes
         </button>
         <button type="button" className="button button-primary" data-test-id="open-export" onClick={onExport}>
+          <Download size={15} aria-hidden="true" />
           Exportar
         </button>
         <p className="progress-line" data-test-id="review-progress">
@@ -170,7 +237,16 @@ export function ResultHeader({
         </p>
       ) : null}
 
-      <Disclosure testId="technical-details" label="Detalles técnicos" className="disclosure-inline">
+      <Disclosure
+        testId="technical-details"
+        label={
+          <>
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            Detalles técnicos
+          </>
+        }
+        className="disclosure-inline"
+      >
         <p className="muted" data-test-id="meta">
           Modelo que respondió: {modelDisplayName(catalog, meta.model)}. Intentos: {meta.attempts}.
           {meta.usage === undefined ? "" : ` Tokens: ${meta.usage.totalTokens}.`} Versión del contrato:{" "}

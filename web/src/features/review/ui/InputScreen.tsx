@@ -1,5 +1,16 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
+  ArrowRight,
+  BookOpen,
+  FileText,
+  Globe,
+  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
   EXAMPLE_STORIES,
   INPUT_LIMITS,
   addCriterion,
@@ -111,9 +122,7 @@ export function InputScreen({
   focusOnReturn = false,
 }: {
   readonly state: InputState;
-  /** Opens the cases loaded from a file. Absent when the application has no run service: the entry is not offered. */
   readonly onSavedCases?: (load: SavedCasesLoad) => void;
-  /** The person just came back from the saved cases: the heading takes the focus. */
   readonly focusOnReturn?: boolean;
 }) {
   const { controller, scenarioStore } = useSessionApi();
@@ -143,7 +152,6 @@ export function InputScreen({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // An invalid draft only reveals the inline errors; the controller sends nothing (AC-W2).
     controller.submit();
     if (errors.length > 0) {
       setSubmitAttempts((count) => count + 1);
@@ -184,189 +192,284 @@ export function InputScreen({
 
   return (
     <section aria-labelledby="input-heading" data-test-id="screen-input">
-      <FocusHeading id="input-heading" testId="input-heading" focusOnMount={state.runId > 0 || focusOnReturn}>
-        Nueva revisión de historia de usuario
-      </FocusHeading>
-
-      {scenarioStore !== null && DevScenarioSelector !== null ? (
-        <DevScenarioSelector store={scenarioStore} />
-      ) : null}
-
-      <div className="notice" role="note" data-test-id="data-notice">
-        <strong>Solo datos sintéticos.</strong> No ingrese credenciales, datos de clientes ni datos personales. Esta
-        versión no admite datos reales ni autorizados.
+      <div className="workspace-hero">
+        <div className="workspace-hero-copy">
+          <span className="hero-eyebrow" aria-hidden="true">
+            <Sparkles size={13} />
+            Aseguramiento de Calidad Asistido por IA
+          </span>
+          <FocusHeading id="input-heading" testId="input-heading" focusOnMount={state.runId > 0 || focusOnReturn}>
+            Nueva revisión de historia de usuario
+          </FocusHeading>
+          <p className="hero-lead">
+            Detecte ambigüedades funcionales, estructure criterios verificables y ejecute suites de casos de prueba con
+            trazabilidad completa.
+          </p>
+        </div>
+        <div className="notice governance-seal" role="note" data-test-id="data-notice">
+          <ShieldCheck size={19} aria-hidden="true" />
+          <div>
+            <strong>Solo datos sintéticos.</strong> No ingrese credenciales, datos de clientes ni datos personales. Esta
+            versión no admite datos reales ni autorizados.
+          </div>
+        </div>
       </div>
 
-      <Disclosure testId="input-options" label="Probar con un ejemplo o importar un archivo" className="panel input-options">
-        <p className="hint">Cargar un ejemplo reemplaza el contenido actual del formulario.</p>
-        <div className="button-row">
-          {EXAMPLE_STORIES.map((example) => (
-            <button
-              key={example.id}
-              type="button"
-              className="button button-secondary"
-              data-test-id={`load-example-${example.id}`}
-              onClick={() => change(requestToDraft(example.request))}
-            >
-              {example.label}
-            </button>
-          ))}
-        </div>
-        <div className="field">
-          <label htmlFor={importId}>Importar solicitud desde un archivo JSON</label>
-          <input
-            id={importId}
-            type="file"
-            accept="application/json,.json"
-            data-test-id="import-request-file"
-            aria-describedby="import-status"
-            onChange={(event) => void onImportFile(event)}
-          />
-          <p
-            id="import-status"
-            role="status"
-            className={importMessage?.kind === "error" ? "field-error" : "hint"}
-            data-test-id="import-status"
+      <div className="input-workspace">
+        <div className="input-main-col">
+          <form
+            ref={formRef}
+            className="panel"
+            noValidate
+            onSubmit={onSubmit}
+            aria-label="Datos de la historia"
+            data-test-id="review-form"
           >
-            {importMessage === null ? "" : importMessage.kind === "error" ? `Error: ${importMessage.text}` : importMessage.text}
-          </p>
-        </div>
-      </Disclosure>
-
-      {onSavedCases === undefined ? null : <SavedCasesPicker onLoaded={onSavedCases} />}
-
-      <form ref={formRef} noValidate onSubmit={onSubmit} aria-label="Datos de la historia" data-test-id="review-form">
-        <TextField
-          id="input-title"
-          testId="input-title"
-          label="Título"
-          value={draft.title}
-          limit={INPUT_LIMITS.title}
-          required
-          error={errorMessage(errors, (error) => error.field.kind === "title", showAll)}
-          onChange={(title) => change({ ...draft, title })}
-        />
-        <TextField
-          id="input-story"
-          testId="input-story"
-          label="Historia de usuario"
-          value={draft.story}
-          limit={INPUT_LIMITS.story}
-          required
-          multiline
-          rows={6}
-          error={errorMessage(errors, (error) => error.field.kind === "story", showAll)}
-          onChange={(story) => change({ ...draft, story })}
-        />
-
-        <fieldset className="criteria" aria-describedby="criteria-hint">
-          <legend>Criterios de aceptación</legend>
-          <p id="criteria-hint" className="hint">
-            Opcional. Hasta {INPUT_LIMITS.maxCriteria} criterios; los identificadores (AC-1, AC-2...) se asignan solos.
-          </p>
-          {errorMessage(errors, (error) => error.field.kind === "criteria", showAll) === undefined ? null : (
-            <p className="field-error" data-test-id="criteria-error">
-              Error: {errorMessage(errors, (error) => error.field.kind === "criteria", showAll)}
-            </p>
-          )}
-          {draft.criteria.map((criterion, index) => {
-            const criterionId = criterionIdAt(index);
-            return (
-              <div className="criterion-row" key={criterion.key} data-test-id={`criterion-row-${index + 1}`}>
-                <TextField
-                  id={`criterion-input-${criterion.key}`}
-                  testId={`criterion-${index + 1}-text`}
-                  label={`Criterio ${criterionId}`}
-                  value={criterion.text}
-                  limit={INPUT_LIMITS.criterion}
-                  required
-                  multiline
-                  rows={2}
-                  error={errorMessage(
-                    errors,
-                    (error) => error.field.kind === "criterion" && error.field.key === criterion.key,
-                    showAll,
-                  )}
-                  onChange={(text) => change(updateCriterion(draft, criterion.key, text))}
-                />
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  data-test-id={`criterion-${index + 1}-remove`}
-                  aria-label={`Eliminar criterio ${criterionId}`}
-                  onClick={() => {
-                    change(removeCriterion(draft, criterion.key));
-                    addButtonRef.current?.focus();
-                  }}
-                >
-                  Eliminar
-                </button>
+            <div className="form-section-head">
+              <span className="section-icon-box" aria-hidden="true">
+                <FileText size={18} />
+              </span>
+              <div>
+                <h3 className="panel-title">Especificación funcional</h3>
+                <p className="hint">Ingrese la definición principal de la historia que auditará el agente.</p>
               </div>
-            );
-          })}
-          <button
-            ref={addButtonRef}
-            type="button"
-            className="button button-secondary"
-            data-test-id="add-criterion"
-            aria-disabled={criterionLimitReached}
-            aria-describedby={criterionLimitReached ? "criteria-limit" : undefined}
-            onClick={onAddCriterion}
-          >
-            Agregar criterio
-          </button>
-          {criterionLimitReached ? (
-            <p id="criteria-limit" className="hint">
-              Se alcanzó el máximo de {INPUT_LIMITS.maxCriteria} criterios.
-            </p>
-          ) : null}
-        </fieldset>
+            </div>
 
-        <TextField
-          id="input-context"
-          testId="input-context"
-          label="Contexto adicional"
-          value={draft.context}
-          limit={INPUT_LIMITS.context}
-          multiline
-          rows={3}
-          error={errorMessage(errors, (error) => error.field.kind === "context", showAll)}
-          onChange={(context) => change({ ...draft, context })}
-        />
+            <TextField
+              id="input-title"
+              testId="input-title"
+              label="Título"
+              value={draft.title}
+              limit={INPUT_LIMITS.title}
+              required
+              error={errorMessage(errors, (error) => error.field.kind === "title", showAll)}
+              onChange={(title) => change({ ...draft, title })}
+            />
+            <TextField
+              id="input-story"
+              testId="input-story"
+              label="Historia de usuario"
+              value={draft.story}
+              limit={INPUT_LIMITS.story}
+              required
+              multiline
+              rows={6}
+              error={errorMessage(errors, (error) => error.field.kind === "story", showAll)}
+              onChange={(story) => change({ ...draft, story })}
+            />
 
-        <div className="field">
-          <label htmlFor="input-language">Idioma del resultado</label>
-          <select
-            id="input-language"
-            data-test-id="input-language"
-            value={draft.language}
-            onChange={(event) => change({ ...draft, language: event.currentTarget.value as ResultLanguage })}
-          >
-            <option value="es">Español</option>
-            <option value="en">Inglés</option>
-          </select>
+            <fieldset className="criteria" aria-describedby="criteria-hint">
+              <legend>Criterios de aceptación</legend>
+              <p id="criteria-hint" className="hint">
+                Opcional. Hasta {INPUT_LIMITS.maxCriteria} criterios; los identificadores (AC-1, AC-2...) se asignan solos.
+              </p>
+              {errorMessage(errors, (error) => error.field.kind === "criteria", showAll) === undefined ? null : (
+                <p className="field-error" data-test-id="criteria-error">
+                  Error: {errorMessage(errors, (error) => error.field.kind === "criteria", showAll)}
+                </p>
+              )}
+              {draft.criteria.map((criterion, index) => {
+                const criterionId = criterionIdAt(index);
+                return (
+                  <div className="criterion-row" key={criterion.key} data-test-id={`criterion-row-${index + 1}`}>
+                    <TextField
+                      id={`criterion-input-${criterion.key}`}
+                      testId={`criterion-${index + 1}-text`}
+                      label={`Criterio ${criterionId}`}
+                      value={criterion.text}
+                      limit={INPUT_LIMITS.criterion}
+                      required
+                      multiline
+                      rows={2}
+                      error={errorMessage(
+                        errors,
+                        (error) => error.field.kind === "criterion" && error.field.key === criterion.key,
+                        showAll,
+                      )}
+                      onChange={(text) => change(updateCriterion(draft, criterion.key, text))}
+                    />
+                    <button
+                      type="button"
+                      className="button button-small button-secondary"
+                      data-test-id={`criterion-${index + 1}-remove`}
+                      aria-label={`Eliminar criterio ${criterionId}`}
+                      onClick={() => {
+                        change(removeCriterion(draft, criterion.key));
+                        addButtonRef.current?.focus();
+                      }}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      Eliminar
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                ref={addButtonRef}
+                type="button"
+                className="button button-secondary"
+                data-test-id="add-criterion"
+                aria-disabled={criterionLimitReached}
+                aria-describedby={criterionLimitReached ? "criteria-limit" : undefined}
+                onClick={onAddCriterion}
+              >
+                <Plus size={16} aria-hidden="true" />
+                Agregar criterio
+              </button>
+              {criterionLimitReached ? (
+                <p id="criteria-limit" className="hint">
+                  Se alcanzó el máximo de {INPUT_LIMITS.maxCriteria} criterios.
+                </p>
+              ) : null}
+            </fieldset>
+
+            <div className="form-section-head">
+              <span className="section-icon-box" aria-hidden="true">
+                <SlidersHorizontal size={18} />
+              </span>
+              <div>
+                <h3 className="panel-title">Contexto y motor de análisis</h3>
+                <p className="hint">Añada reglas de dominio opcionales, idioma del informe y modelo de ejecución.</p>
+              </div>
+            </div>
+
+            <TextField
+              id="input-context"
+              testId="input-context"
+              label="Contexto adicional"
+              value={draft.context}
+              limit={INPUT_LIMITS.context}
+              multiline
+              rows={3}
+              error={errorMessage(errors, (error) => error.field.kind === "context", showAll)}
+              onChange={(context) => change({ ...draft, context })}
+            />
+
+            <div className="form-grid-2">
+              <div className="field">
+                <label htmlFor="input-language">Idioma del resultado</label>
+                <select
+                  id="input-language"
+                  data-test-id="input-language"
+                  value={draft.language}
+                  onChange={(event) => change({ ...draft, language: event.currentTarget.value as ResultLanguage })}
+                >
+                  <option value="es">Español</option>
+                  <option value="en">Inglés</option>
+                </select>
+              </div>
+
+              <ModelSelect testId="input-model" label="Modelo" />
+            </div>
+
+            {showAll && hasErrors ? (
+              <p role="alert" className="field-error" data-test-id="form-error-summary">
+                Error: el formulario tiene {errors.length} {errors.length === 1 ? "problema" : "problemas"}. Corrija los
+                campos marcados para continuar.
+              </p>
+            ) : null}
+
+            <div className="form-submit-bar">
+              <span className="hint">El análisis verifica ambigüedades, brechas de cobertura y testabilidad.</span>
+              <button
+                type="submit"
+                className="button button-primary button-cta"
+                data-test-id="submit-review"
+                aria-disabled={hasErrors}
+              >
+                <Sparkles size={17} aria-hidden="true" />
+                Revisar historia
+                <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
         </div>
 
-        <ModelSelect testId="input-model" label="Modelo" />
+        <aside className="input-side-col" aria-label="Herramientas rápidas y casos guardados">
+          {onSavedCases === undefined ? null : <SavedCasesPicker onLoaded={onSavedCases} />}
 
-        {showAll && hasErrors ? (
-          <p role="alert" className="field-error" data-test-id="form-error-summary">
-            Error: el formulario tiene {errors.length} {errors.length === 1 ? "problema" : "problemas"}. Corrija los campos
-            marcados para continuar.
-          </p>
-        ) : null}
-
-        <div className="button-row">
-          <button
-            type="submit"
-            className="button button-primary"
-            data-test-id="submit-review"
-            aria-disabled={hasErrors}
+          <Disclosure
+            testId="input-options"
+            label={
+              <>
+                <BookOpen size={16} aria-hidden="true" />
+                Probar con un ejemplo o importar un archivo
+              </>
+            }
+            className="panel input-options"
           >
-            Revisar historia
-          </button>
-        </div>
-      </form>
+            <p className="hint">Cargar un ejemplo reemplaza el contenido actual del formulario.</p>
+            <div className="button-row">
+              {EXAMPLE_STORIES.map((example) => (
+                <button
+                  key={example.id}
+                  type="button"
+                  className="button button-small button-secondary"
+                  data-test-id={`load-example-${example.id}`}
+                  onClick={() => change(requestToDraft(example.request))}
+                >
+                  {example.label}
+                </button>
+              ))}
+            </div>
+            <div className="field">
+              <label htmlFor={importId}>Importar solicitud desde un archivo JSON</label>
+              <div className="file-drop-zone">
+                <input
+                  id={importId}
+                  type="file"
+                  accept="application/json,.json"
+                  data-test-id="import-request-file"
+                  aria-describedby="import-status"
+                  onChange={(event) => void onImportFile(event)}
+                />
+              </div>
+              <p
+                id="import-status"
+                role="status"
+                className={importMessage?.kind === "error" ? "field-error" : "hint"}
+                data-test-id="import-status"
+              >
+                {importMessage === null
+                  ? ""
+                  : importMessage.kind === "error"
+                    ? `Error: ${importMessage.text}`
+                    : importMessage.text}
+              </p>
+            </div>
+          </Disclosure>
+
+          <div className="panel" aria-hidden="true">
+            <h3 className="panel-title">Ciclo de aseguramiento QA</h3>
+            <p className="hint">Flujo trazable de extremo a extremo con supervisión humana.</p>
+            <ul className="workflow-steps">
+              <li>
+                <ShieldCheck size={17} />
+                <div>
+                  <strong>1. Auditoría de requisitos</strong>
+                  <span>Identifica criterios ambiguos, riesgos y preguntas clave.</span>
+                </div>
+              </li>
+              <li>
+                <Sparkles size={17} />
+                <div>
+                  <strong>2. Mejora y diseño de casos</strong>
+                  <span>Redacta propuestas verificadas y genera casos exportables en Markdown.</span>
+                </div>
+              </li>
+              <li>
+                <Globe size={17} />
+                <div>
+                  <strong>3. Ejecución web con evidencia</strong>
+                  <span>Ejecuta casos aprobados en navegador real con capturas paso a paso.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          {scenarioStore !== null && DevScenarioSelector !== null ? <DevScenarioSelector store={scenarioStore} /> : null}
+        </aside>
+      </div>
     </section>
   );
 }

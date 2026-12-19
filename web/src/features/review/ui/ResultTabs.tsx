@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { motion } from "motion/react";
+import { Activity, AlertTriangle, ClipboardCheck, HelpCircle, Layers, Sparkles } from "lucide-react";
 
 export interface TabDefinition<Id extends string> {
   readonly id: Id;
   readonly label: string;
-  /** Short text next to the label, for example `5` or `2 sin prueba`. */
   readonly count: string | null;
   readonly panel: ReactNode;
 }
@@ -12,15 +13,28 @@ interface ResultTabsProps<Id extends string> {
   readonly tabs: readonly TabDefinition<Id>[];
   readonly active: Id;
   readonly onChange: (id: Id) => void;
-  /** Moves focus to a tab when the token changes: used by links that jump to another view. */
   readonly focusRequest?: { readonly id: Id; readonly token: number } | null;
 }
 
-/**
- * WAI-ARIA tabs: `tablist`, `tab`, `tabpanel`, roving tabindex, arrow keys, Home and End.
- * Activation is automatic. Every panel stays mounted (the inactive ones are hidden), so the state
- * of a view (filters, expanded rows, select mode) survives a change of tab.
- */
+function tabIcon(id: string): ReactNode {
+  switch (id) {
+    case "problems":
+      return <AlertTriangle size={15} aria-hidden="true" />;
+    case "questions":
+      return <HelpCircle size={15} aria-hidden="true" />;
+    case "improved":
+      return <Sparkles size={15} aria-hidden="true" />;
+    case "test-cases":
+      return <ClipboardCheck size={15} aria-hidden="true" />;
+    case "coverage":
+      return <Layers size={15} aria-hidden="true" />;
+    case "execution":
+      return <Activity size={15} aria-hidden="true" />;
+    default:
+      return null;
+  }
+}
+
 export function ResultTabs<Id extends string>({ tabs, active, onChange, focusRequest = null }: ResultTabsProps<Id>) {
   const uid = useId();
   const tabRefs = useRef(new Map<Id, HTMLButtonElement>());
@@ -29,7 +43,6 @@ export function ResultTabs<Id extends string>({ tabs, active, onChange, focusReq
     if (focusRequest !== null) {
       tabRefs.current.get(focusRequest.id)?.focus();
     }
-    // Only a new request moves focus, never a re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest?.token]);
 
@@ -89,25 +102,39 @@ export function ResultTabs<Id extends string>({ tabs, active, onChange, focusReq
               data-test-id={`tab-${tab.id}`}
               onClick={() => onChange(tab.id)}
             >
-              {tab.label}
-              {tab.count === null ? null : <span className="tab-count"> {tab.count}</span>}
+              {selected ? (
+                <motion.span
+                  layoutId={`${uid}-active-tab-pill`}
+                  className="tab-pill-bg"
+                  aria-hidden="true"
+                  transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                />
+              ) : null}
+              <span className="tab-inner">
+                {tabIcon(tab.id)}
+                <span>{tab.label}</span>
+                {tab.count === null ? null : <span className="tab-count"> {tab.count}</span>}
+              </span>
             </button>
           );
         })}
       </div>
-      {tabs.map((tab) => (
-        <div
-          key={tab.id}
-          role="tabpanel"
-          id={`${uid}-panel-${tab.id}`}
-          aria-labelledby={`${uid}-tab-${tab.id}`}
-          hidden={tab.id !== active}
-          className="tabpanel"
-          data-test-id={`tabpanel-${tab.id}`}
-        >
-          {tab.panel}
-        </div>
-      ))}
+      {tabs.map((tab) => {
+        const isActive = tab.id === active;
+        return (
+          <div
+            key={tab.id}
+            role="tabpanel"
+            id={`${uid}-panel-${tab.id}`}
+            aria-labelledby={`${uid}-tab-${tab.id}`}
+            hidden={!isActive}
+            className={isActive ? "tabpanel tabpanel-active" : "tabpanel"}
+            data-test-id={`tabpanel-${tab.id}`}
+          >
+            {tab.panel}
+          </div>
+        );
+      })}
     </div>
   );
 }
