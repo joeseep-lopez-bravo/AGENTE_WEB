@@ -90,6 +90,7 @@ describe("evaluateGate", () => {
     ["uppercase env variable", "Export DB_PASSWORD=Hunter2Hunter2 first."],
     ["quoted JSON value", 'Body is {"password": "hunter2hunter2"}.'],
     ["Spanish keyword", "La contraseña: hunter2hunter2 es del administrador."],
+    ["secret that only starts like a placeholder", "La contraseña: {{hunter2hunter2 es del administrador."],
     ["spoken form", "The password is hunter2hunter2 for the admin."],
     ["URL with credentials", "Connect to postgres://admin:S3cretPass@db.internal:5432/app."],
     ["JWT", "Token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123 was issued."],
@@ -108,6 +109,9 @@ describe("evaluateGate", () => {
     "Token: expires after 30 minutes.",
     "The password: required field.",
     "Secret: question must be answered.",
+    "Contraseña: {{password}}",
+    "Password: {{password}}.",
+    "El token es {{api_token}}",
   ])("does not flag ordinary text: %s", (story) => {
     const result = evaluateGate(request({ story }), "claude-sonnet-5-5", { authorizedModels: [] });
     expect(result.allowed).toBe(true);

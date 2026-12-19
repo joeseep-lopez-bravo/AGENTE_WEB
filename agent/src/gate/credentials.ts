@@ -18,8 +18,10 @@ const KEYWORD_ASSIGNMENT =
 
 // A keyword followed by a value is only treated as a credential when the value looks like one:
 // plain words ("required", "minimum") and "8-characters" style requirements are ordinary acceptance criteria.
+// A `{{name}}` placeholder is a reference to test data supplied at run time, never a secret itself.
 function looksLikeSecretValue(value: string): boolean {
   if (/^\d+[-+]?[a-z]+$/i.test(value)) return false;
+  if (/^\{\{[a-z][a-z0-9_]{0,31}\}\}[.,;)]*$/i.test(value)) return false;
   return /[A-Za-z]/.test(value) && /[^A-Za-z]/.test(value);
 }
 
