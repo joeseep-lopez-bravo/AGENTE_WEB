@@ -13,3 +13,4 @@ agent/evaluations/
 .DS_Store
 coverage/
 *.tsbuildinfo
+/docs
