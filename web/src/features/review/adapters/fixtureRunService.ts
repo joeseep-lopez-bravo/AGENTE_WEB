@@ -386,7 +386,7 @@ export function createFixtureRunService({ clock, mode = "open" }: FixtureRunServ
         allowedHosts: mode === "open" ? [] : ["www.saucedemo.com"],
         openMode: mode === "open",
         defaultHeaded: true,
-        limits: { maxCases: 20, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 10, tokenBudget: FIXTURE_TOKEN_BUDGET },
+        limits: { maxCases: 20, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 30, tokenBudget: FIXTURE_TOKEN_BUDGET },
       }),
     startRun(request) {
       counter += 1;

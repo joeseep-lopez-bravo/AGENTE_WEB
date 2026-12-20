@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSessionController, createModelChoice, createRunController } from "../index";
+import { createModelChoice, createRunController, createSessionController, createTestDataStore } from "../index";
 import { SessionApiContext, type SessionApi } from "./index";
 import { RunDialog } from "./RunDialog";
 import { captureDownloads } from "../../../test/downloads";
@@ -138,7 +138,7 @@ describe("the dialog (X-21)", () => {
     expect(screen.getByTestId("run-headed")).toBeChecked();
     expect(screen.getByTestId("run-browser-hint")).toHaveTextContent("computadora donde corre el servidor");
     expect(screen.getByTestId("run-synthetic-notice")).toHaveTextContent("Solo datos sintéticos");
-    expect(screen.getByTestId("run-synthetic-notice")).toHaveTextContent("no se guardan ni se envían al modelo");
+    expect(screen.getByTestId("run-synthetic-notice")).toHaveTextContent("no van al modelo ni a los informes de la ejecución");
   });
 
   it("says how the run works and what it can cost, from the server's own limits (X-39, X-44)", async () => {
@@ -305,6 +305,7 @@ describe("the dialog (X-21)", () => {
       scenarioStore: null,
       simulated: false,
       runs: { controller, service },
+      testData: createTestDataStore(),
     };
     const cases = Array.from({ length: 21 }, (_, index) => makeTestCase(`TC-${String(index + 1).padStart(3, "0")}`));
     render(
@@ -584,7 +585,7 @@ describe("a connection that fails (X-19)", () => {
     expect(screen.getByTestId("execution-status")).toHaveTextContent("Terminada");
   });
 
-  it("shows the server's Spanish refusal in the dialog and keeps it open, with the values already erased", async () => {
+  it("shows the server's Spanish refusal in the dialog and keeps it open, with the data still there to fix and retry (X-82, X-83)", async () => {
     const service = scriptedRunService({ start: { ok: false, kind: "rejected", status: 409, message: "Ya hay una ejecución en curso. Espere a que termine." } });
     const harness = renderApp({ runService: service });
     await runToCases(harness);
@@ -597,11 +598,11 @@ describe("a connection that fails (X-19)", () => {
 
     expect(screen.getByTestId("run-dialog")).toBeInTheDocument();
     expect(screen.getByTestId("run-start-error")).toHaveTextContent("Ya hay una ejecución en curso");
-    expect(screen.getByTestId("run-start-error")).toHaveTextContent("se borraron al enviar");
+    expect(screen.getByTestId("run-start-error")).not.toHaveTextContent("se borraron al enviar");
     expect(service.startRequests[0]!.testData).toEqual([{ name: "clave", value: SENTINEL }]);
-    expect(screen.getByTestId("run-data-1-value")).toHaveValue("");
+    // Revised rule: what was typed is not erased when the run starts.
+    expect(screen.getByTestId("run-data-1-value")).toHaveValue(SENTINEL);
     expect(screen.getByTestId("run-data-1-name")).toHaveValue("clave");
-    expect(document.body.innerHTML).not.toContain(SENTINEL);
   });
 
   it("does not start a second run from the cases tab while one is going on", async () => {

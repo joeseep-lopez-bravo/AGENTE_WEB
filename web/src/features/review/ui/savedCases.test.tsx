@@ -504,7 +504,8 @@ describe("editing a loaded case before running it (X-62 to X-65, AC-X38 to AC-X4
     await harness.user.type(screen.getByTestId("run-data-1-value"), SENTINEL);
     await harness.user.click(screen.getByTestId("run-start"));
     await tick(harness, 0);
-    expect(document.body.innerHTML).not.toContain(SENTINEL);
+    // Revised rule (X-82): the value stays in the editor of the panel (an input), never in the text of the page.
+    expect(document.body.textContent).not.toContain(SENTINEL);
   });
 });
 
@@ -543,7 +544,7 @@ describe("the run from a file (X-21, X-36, X-37, AC-X17)", () => {
     expect(screen.getByTestId("execution-source")).toHaveTextContent("Casos cargados desde archivo");
     expect(screen.getByTestId("execution-notice")).toHaveTextContent("pendiente de revisión humana");
     expect(screen.getByTestId("saved-execution-heading")).toHaveFocus();
-    expect(document.body.innerHTML).not.toContain(SENTINEL);
+    expect(document.body.textContent).not.toContain(SENTINEL);
 
     await tick(harness, 1000);
     await tick(harness, 1000);
@@ -556,7 +557,7 @@ describe("the run from a file (X-21, X-36, X-37, AC-X17)", () => {
     expect(text).toContain("Origen de los casos: Casos cargados desde archivo");
     expect(spec).toContain("@playwright/test");
 
-    for (const [label, content] of [["spec", spec], ["JSON", json], ["text", text], ["page", document.body.innerHTML], ["console", logged.join("\n")]] as const) {
+    for (const [label, content] of [["spec", spec], ["JSON", json], ["text", text], ["page", document.body.textContent ?? ""], ["console", logged.join("\n")]] as const) {
       expect(content, label).not.toContain(SENTINEL);
     }
   });

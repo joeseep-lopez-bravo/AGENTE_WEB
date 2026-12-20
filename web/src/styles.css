@@ -1892,6 +1892,10 @@ mark {
   max-width: 50rem;
 }
 
+.dialog-extra-wide {
+  max-width: 64rem;
+}
+
 .dialog-title {
   font-size: 1.25rem;
   margin-bottom: 0.35rem;

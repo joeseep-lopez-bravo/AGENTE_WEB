@@ -1,5 +1,6 @@
 import { TestCaseSchema, type TestCase } from "@contract";
 import { DECISION_LABEL, PRIORITY_LABEL, TECHNIQUE_LABEL, TEST_TYPE_LABEL } from "./labels";
+import { EXECUTION_TEST_DATA_HEADING } from "./executionTestData";
 
 /**
  * Reads the Markdown the tool itself exports (`buildMarkdownExport`, "Casos de prueba" section) back into test cases
@@ -47,7 +48,20 @@ export interface MarkdownParse {
   readonly ignored: number;
   /** Blocks that could not be read (no id or title, no steps, over a limit, or not valid for the contract). */
   readonly unreadable: number;
+  /**
+   * The lines of the "Datos de prueba de la ejecución" section (X-85), as they were written and NOT validated: the
+   * caller validates them with the editor's rules. At most `MAX_MARKDOWN_TEST_DATA_LINES` are kept.
+   */
+  readonly testData: readonly { readonly name: string; readonly value: string }[];
+  /** Lines of that section past the limit, or too long to be an entry: only counted. */
+  readonly testDataOverflow: number;
 }
+
+/** A section of more lines than this is not ours: the rest is counted, not read. */
+export const MAX_MARKDOWN_TEST_DATA_LINES = 200;
+
+/** Undoes the escaping of a test-data value exactly: no trimming, because the exporter did not trim it either. */
+const unescapeExact = (value: string): string => value.replace(ESCAPED, "$1");
 
 const ESCAPED = /\\([\\`*_{}[\]()<>|~&#!+=.\-)])/g;
 
@@ -271,6 +285,10 @@ export function parseMarkdownCases(text: string): MarkdownParse {
   let list: ListKey | null = null;
   /** Past the cap: the block is only counted, its lines are skipped. */
   let skipping = false;
+  /** Inside the "Datos de prueba de la ejecución" section: its `- name: value` lines are read until the next heading. */
+  let inData = false;
+  const testData: { name: string; value: string }[] = [];
+  let testDataOverflow = 0;
 
   const close = () => {
     if (current === null) {
@@ -312,6 +330,8 @@ export function parseMarkdownCases(text: string): MarkdownParse {
       if (line.startsWith("# ") || line.startsWith("## ") || line.startsWith("### ")) {
         close();
         skipping = false;
+        // Any heading ends the section of test data; only its own heading starts it (and it ends the case block above).
+        inData = line.trimEnd() === `## ${EXECUTION_TEST_DATA_HEADING}`;
         if (line.startsWith("## ")) {
           pastHeader = true;
         }
@@ -320,6 +340,20 @@ export function parseMarkdownCases(text: string): MarkdownParse {
         }
         continue;
       }
+    }
+    if (inData) {
+      if (line.startsWith("- ")) {
+        if (testData.length >= MAX_MARKDOWN_TEST_DATA_LINES || line.length > MAX_LINE_LENGTH) {
+          testDataOverflow += 1;
+        } else {
+          const rest = line.slice(2);
+          const colon = rest.indexOf(": ");
+          // A line with no ": " has no value: it is kept with an empty one so that it is counted as invalid.
+          const nameEnd = colon === -1 ? (rest.endsWith(":") ? rest.length - 1 : rest.length) : colon;
+          testData.push({ name: unescapeMarkdown(rest.slice(0, nameEnd)), value: colon === -1 ? "" : unescapeExact(rest.slice(colon + 2)) });
+        }
+      }
+      continue;
     }
     if (current === null || skipping) {
       if (!pastHeader && model === null && line.startsWith("- Modelo: ") && line.length <= 400) {
@@ -348,5 +382,7 @@ export function parseMarkdownCases(text: string): MarkdownParse {
     entries,
     ignored,
     unreadable,
+    testData,
+    testDataOverflow,
   };
 }

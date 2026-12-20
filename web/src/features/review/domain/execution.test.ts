@@ -126,10 +126,10 @@ describe("validateRunForm (X-21)", () => {
     });
   });
 
-  it("allows 10 test data rows and refuses 11", () => {
+  it("allows 30 test data rows and refuses 31 (X-96)", () => {
     const rows = (count: number) => Array.from({ length: count }, (_, index) => row(`k${index}`, `dato${index}`, "v"));
-    expect(check(form({ rows: rows(10) })).ok).toBe(true);
-    expect(check(form({ rows: rows(11) })).ok).toBe(false);
+    expect(check(form({ rows: rows(30) })).ok).toBe(true);
+    expect(check(form({ rows: rows(31) })).ok).toBe(false);
   });
 });
 

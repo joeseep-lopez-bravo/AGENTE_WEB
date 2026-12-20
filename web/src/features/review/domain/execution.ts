@@ -18,7 +18,7 @@ import { z } from "zod";
  * untrusted and is validated with these schemas (the run result with the agent's own schema).
  */
 
-export const MAX_TEST_DATA_ROWS = 10;
+export const MAX_TEST_DATA_ROWS = 30;
 export const MAX_TEST_DATA_VALUE_LENGTH = 200;
 export const TEST_DATA_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 export const RUN_ID_PATTERN = /^[a-f0-9]{32}$/;
@@ -196,7 +196,40 @@ export const RUN_FORM_MESSAGE = {
   nameDuplicated: "Ya hay otro dato con este nombre.",
   valueRequired: "Falta el valor. Un dato sin valor bloquea los casos que lo usan.",
   valueTooLong: `El valor puede tener hasta ${MAX_TEST_DATA_VALUE_LENGTH} caracteres.`,
+  valueControl: "El valor no puede tener saltos de línea ni otros caracteres de control.",
 } as const;
+
+/** What is wrong with one test-data row. The code says it without carrying the content (X-86). */
+export type TestDataProblem = "name_required" | "name_pattern" | "value_required" | "value_too_long" | "value_control";
+
+export const TEST_DATA_PROBLEM_MESSAGE: Readonly<Record<TestDataProblem, string>> = {
+  name_required: RUN_FORM_MESSAGE.nameRequired,
+  name_pattern: RUN_FORM_MESSAGE.namePattern,
+  value_required: RUN_FORM_MESSAGE.valueRequired,
+  value_too_long: RUN_FORM_MESSAGE.valueTooLong,
+  value_control: RUN_FORM_MESSAGE.valueControl,
+};
+
+// eslint-disable-next-line no-control-regex
+const VALUE_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
+
+/**
+ * The one rule set for a test datum, shared by the run form, the editor and the readers of a cases file: a name that
+ * matches the pattern (already trimmed by the caller), and a value that is not empty, not too long and has no control
+ * characters. Duplicates and the limit of rows are decided by the callers, who see the whole list.
+ */
+export function testDataRowProblems(name: string, value: string): { readonly name?: TestDataProblem; readonly value?: TestDataProblem } {
+  return {
+    ...(name === "" ? { name: "name_required" as const } : !TEST_DATA_NAME_PATTERN.test(name) ? { name: "name_pattern" as const } : {}),
+    ...(value === ""
+      ? { value: "value_required" as const }
+      : value.length > MAX_TEST_DATA_VALUE_LENGTH
+        ? { value: "value_too_long" as const }
+        : VALUE_CONTROL_CHARACTERS.test(value)
+          ? { value: "value_control" as const }
+          : {}),
+  };
+}
 
 export const casesLimitMessage = (selected: number, max: number): string =>
   `Se pueden ejecutar como máximo ${max} casos por vez. Hay ${selected} seleccionados: quite ${selected - max}.`;
@@ -260,37 +293,46 @@ const isBlankRow = (row: TestDataRow) => row.name.trim() === "" && row.value ===
  * Checks the "Ejecutar en la web" form on the client. The server checks again; this only saves a round trip and says
  * what is wrong in the person's words. `hostRule` is `null` while the server's config is unknown (the server decides).
  */
+/** The rows of a test-data editor, checked with the rules of the run form: what is wrong with each row, and the entries when all is well. */
+export function validateTestDataRows(allRows: readonly TestDataRow[]): {
+  readonly rowErrors: Readonly<Record<string, RowErrors>>;
+  readonly entries: readonly TestDataEntry[];
+  /** Rows with something typed in them (blank rows are dropped, not errors). */
+  readonly count: number;
+} {
+  const rowErrors: Record<string, RowErrors> = {};
+  const rows = allRows.filter((row) => !isBlankRow(row));
+  const seen = new Set<string>();
+  const entries: TestDataEntry[] = [];
+
+  for (const row of rows) {
+    const name = row.name.trim();
+    const errors: { name?: string; value?: string } = {};
+    const problems = testDataRowProblems(name, row.value);
+    if (problems.name !== undefined) {
+      errors.name = TEST_DATA_PROBLEM_MESSAGE[problems.name];
+    } else if (seen.has(name)) {
+      errors.name = RUN_FORM_MESSAGE.nameDuplicated;
+    }
+    seen.add(name);
+    if (problems.value !== undefined) {
+      errors.value = TEST_DATA_PROBLEM_MESSAGE[problems.value];
+    }
+    if (errors.name !== undefined || errors.value !== undefined) {
+      rowErrors[row.key] = errors;
+    }
+    entries.push({ name, value: row.value });
+  }
+  return { rowErrors, entries, count: rows.length };
+}
+
 export function validateRunForm(
   values: RunFormValues,
   limits: RunConfig["limits"],
   hostRule: HostRule | null,
 ): RunFormResult {
-  const rowErrors: Record<string, RowErrors> = {};
-  const rows = values.rows.filter((row) => !isBlankRow(row));
-  const seen = new Set<string>();
-  const testData: TestDataEntry[] = [];
-
-  for (const row of rows) {
-    const name = row.name.trim();
-    const errors: { name?: string; value?: string } = {};
-    if (name === "") {
-      errors.name = RUN_FORM_MESSAGE.nameRequired;
-    } else if (!TEST_DATA_NAME_PATTERN.test(name)) {
-      errors.name = RUN_FORM_MESSAGE.namePattern;
-    } else if (seen.has(name)) {
-      errors.name = RUN_FORM_MESSAGE.nameDuplicated;
-    }
-    seen.add(name);
-    if (row.value === "") {
-      errors.value = RUN_FORM_MESSAGE.valueRequired;
-    } else if (row.value.length > MAX_TEST_DATA_VALUE_LENGTH) {
-      errors.value = RUN_FORM_MESSAGE.valueTooLong;
-    }
-    if (errors.name !== undefined || errors.value !== undefined) {
-      rowErrors[row.key] = errors;
-    }
-    testData.push({ name, value: row.value });
-  }
+  const { rowErrors, entries: testData, count } = validateTestDataRows(values.rows);
+  const rows = { length: count };
 
   const urlError = checkUrl(values.url, hostRule);
   const selected = values.selectedCaseIds.length;
@@ -460,7 +502,7 @@ export const RESPONSIBLE_USE_NOTICE =
   "Ejecute solo en sitios que le pertenecen o que tiene permiso de probar. Algunos sitios bloquean la automatización.";
 
 export const SYNTHETIC_RUN_NOTICE =
-  "Solo datos sintéticos. No escriba credenciales reales ni datos de personas: los valores que ponga aquí se usan una sola vez para llenar formularios, no se guardan ni se envían al modelo.";
+  "Solo datos sintéticos. No escriba credenciales reales ni datos de personas: los valores que ponga aquí no van al modelo ni a los informes de la ejecución; se envían una sola vez al servidor al empezar y se recuerdan solo en la memoria de esta sesión.";
 
 /** One line per case for the screen reader when a case finishes. */
 export function describeCaseFinished(caseResult: Pick<CaseProgress, "caseId" | "status">): string {

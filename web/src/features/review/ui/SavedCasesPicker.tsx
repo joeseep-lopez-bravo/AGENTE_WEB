@@ -1,12 +1,14 @@
 import { useId, useState, type ChangeEvent } from "react";
 import { Play } from "lucide-react";
 import { SAVED_CASES_ENTRY, SAVED_CASES_MESSAGE, checkSavedFileSize, parseSavedCases, type SavedCasesLoad } from "../index";
+import { useSessionApi } from "./context";
 
 interface SavedCasesPickerProps {
   readonly onLoaded: (load: SavedCasesLoad) => void;
 }
 
 export function SavedCasesPicker({ onLoaded }: SavedCasesPickerProps) {
+  const { testData } = useSessionApi();
   const fileId = useId();
   const hintId = `${fileId}-hint`;
   const statusId = `${fileId}-status`;
@@ -33,6 +35,10 @@ export function SavedCasesPicker({ onLoaded }: SavedCasesPickerProps) {
         const result = parseSavedCases(text, file.name);
         if (result.ok) {
           input.value = "";
+          // The test data of the file (if any) become the session's list; the run dialog opens with them (X-86).
+          if (result.load.executionTestData.valid.length > 0) {
+            testData.set(result.load.executionTestData.valid);
+          }
           onLoaded(result.load);
           return;
         }
