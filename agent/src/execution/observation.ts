@@ -36,7 +36,8 @@ export const SITE_ERROR_NOTICE =
 export const OVERLAY_NOTICE =
   "NOTICE: a dialog or overlay seems to cover the page. Close it first: click its close control by name or by text (see CLICKABLE), press Escape, or use dismiss_overlay.";
 
-const INTERACTIVE_ROLES: ReadonlySet<string> = new Set([
+/** The roles the agent can click or type into: the names of these elements are targets, so they are never masked. */
+export const INTERACTIVE_ROLES: ReadonlySet<string> = new Set([
   "link",
   "button",
   "textbox",

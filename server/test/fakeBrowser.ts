@@ -258,6 +258,10 @@ export class FakePage implements PwPage {
     return this.locatorFor(`text:${text}${options.exact ? "" : "~"}`);
   }
 
+  getByTitle(text: string, options: { exact: boolean }): PwLocator {
+    return this.locatorFor(`title:${text}${options.exact ? "" : "~"}`);
+  }
+
   async screenshot(options: { path: string; type: "jpeg"; quality: number; fullPage: false }): Promise<unknown> {
     this.world.screenshotOptions.push({ type: options.type, quality: options.quality, fullPage: options.fullPage });
     if (this.world.screenshotError !== undefined) throw this.world.screenshotError;
@@ -297,6 +301,8 @@ export class FakePage implements PwPage {
       },
       ariaSnapshot: async () => world.site[page.currentUrl]?.aria ?? "",
       evaluateAll: async () => world.site[page.currentUrl]?.links ?? [],
+      // The fake has one match per description: every strategy "is there", so a test decides what a click does.
+      count: async () => 1,
       nth: (index) => this.locatorFor(`${description}#${index}`),
       // The fake has one match per description, so the first match is the same locator.
       first: () => this.locatorFor(description),

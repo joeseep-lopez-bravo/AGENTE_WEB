@@ -30,6 +30,8 @@ export interface PwLocator {
   innerText(options: Timeout): Promise<string>;
   ariaSnapshot(options: Timeout): Promise<string>;
   evaluateAll(pageFunction: string): Promise<unknown>;
+  /** How many elements match right now, without waiting: lets a strategy that matches nothing be skipped at once. */
+  count(): Promise<number>;
   /** One of several matches, in page order (the agent's `index`). */
   nth(index: number): PwLocator;
   first(): PwLocator;
@@ -64,6 +66,8 @@ export interface PwPage {
   getByRole(role: string, options: { name: string; exact: boolean }): PwLocator;
   getByLabel(text: string, options: { exact: boolean }): PwLocator;
   getByText(text: string, options: { exact: boolean }): PwLocator;
+  /** The `title` attribute (a tooltip): some icon links and buttons carry their name only there. */
+  getByTitle(text: string, options: { exact: boolean }): PwLocator;
   keyboard: { press(key: string): Promise<void> };
   /** `wheel` scrolls what is under the pointer (X-71); `click` hits a point the adapter found itself (X-67, X-68). */
   mouse: { wheel(deltaX: number, deltaY: number): Promise<void>; click(x: number, y: number): Promise<void> };
@@ -121,8 +125,14 @@ const CLOSE_STEP_TIMEOUT_MS = 2000;
 const LOAD_WAIT_MS = 4000;
 /** After a click, a key or a navigation: how long the page may keep loading before it is observed (X-71). Best effort. */
 const NETWORK_IDLE_WAIT_MS = 5000;
-/** A `{text}` click looks for the exact text this long before it tries the normalized match (X-68). */
-const TEXT_EXACT_PROBE_MS = 5000;
+/** The share of a step's time the requested target gets before the other strategies are tried (a page may still be rendering or animating). */
+const REQUESTED_SHARE = 0.6;
+/** No fallback strategy gets less than this: enough for the element to settle after an animation frame or two. */
+const MIN_FALLBACK_MS = 300;
+/** The roles a clickable name may really have when the agent picked another one. */
+const LINK_LIKE_ROLES = ["link", "button", "menuitem"] as const;
+/** What the agent reads when nothing matched. Kept verbatim: the runner's guidance keys on the start of it. */
+const NOT_FOUND_MESSAGE = "The target was not found or could not be used within the time limit.";
 /** One screen of scrolling (X-71). */
 const SCROLL_PIXELS = 600;
 /** After a dismiss attempt the page gets a moment to close the pop-up (an animation) before it is looked at again. */
@@ -365,21 +375,70 @@ export function createPlaywrightDriver(options: PlaywrightDriverOptions): Browse
   }
 
   /**
-   * A click by text (X-68): the exact text first, with a short wait; if it is not there, the text normalized (trimmed,
-   * NFKC, "×", "✕" and "x" alike) among the visible elements that have no role, clicked at a point the adapter found.
+   * A click (X-68). The target the agent asked for is tried first, with most of the time; if it is not there, the same
+   * name is looked for in the other ways a page can name a clickable thing, in this order, and the first that works
+   * wins:
+   *
+   *   1. the requested role and name (or text, or label)
+   *   2. the other link-like roles with that name: link, button, menuitem (a model that sees "Logout" in a menu may
+   *      call it a button when the page made it a link)
+   *   3. the visible text, 4. the label (this also covers `aria-label`), 5. the `title` attribute
+   *   6. for a text target only: the text normalized (trimmed, NFKC, "×", "✕" and "x" alike) among the visible elements
+   *      that have no role, clicked at a point the adapter found
+   *
+   * There is no CSS or XPath step: the name always came from the model, and a selector built from it would break the
+   * closed set of targets (X-28). Playwright's own click does the rest for every strategy: it waits until the element
+   * is attached, visible, stable (a drawer that slides in is clicked once it stops), enabled and not covered, and it
+   * scrolls it into view. A strategy that does not find it in its share of the time falls through to the next; a name
+   * that matches several elements is a failure of the requested strategy (the agent adds an index) and is skipped for
+   * the others. The answer says which strategies were tried, never more than the names of the strategies.
    */
-  async function clickByText(current: PwPage, target: Target, timeoutMs: number): Promise<DriverResult> {
-    try {
-      await locatorFor(target, current).click({ timeout: Math.min(timeoutMs, TEXT_EXACT_PROBE_MS) });
-      return { ok: true };
-    } catch (error) {
-      if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+  async function clickChain(current: PwPage, target: Target, timeoutMs: number): Promise<DriverResult> {
+    const { text, exact } = targetMatcher(target);
+    const pick = (locator: PwLocator): PwLocator => (target.index === undefined ? locator : locator.nth(target.index));
+    const requested = "role" in target ? `role ${target.role}` : "label" in target ? "label" : "text";
+    const strategies: Array<{ label: string; locator: PwLocator }> = [{ label: requested, locator: locatorFor(target, current) }];
+    for (const role of LINK_LIKE_ROLES) {
+      if (!("role" in target && target.role === role)) strategies.push({ label: `role ${role}`, locator: pick(current.getByRole(role, { name: text, exact })) });
     }
-    const scan = await scanPage(current);
-    const found = scan === undefined ? undefined : findClickableByText(scan.clickables, targetMatcher(target).text, target.index);
-    if (found === undefined) return { ok: false, kind: "target_not_found", observed: "The target was not found or could not be used within the time limit." };
-    await current.mouse.click(found.x, found.y);
-    return { ok: true, observed: `Clicked the visible ${found.kind} with the text "${clip(found.text, 60)}", matched after normalizing the text.` };
+    if (!("text" in target)) strategies.push({ label: "text", locator: pick(current.getByText(text, { exact })) });
+    if (!("label" in target)) strategies.push({ label: "label", locator: pick(current.getByLabel(text, { exact })) });
+    strategies.push({ label: "title", locator: pick(current.getByTitle(text, { exact })) });
+
+    const deadline = Date.now() + timeoutMs;
+    const tried: string[] = [];
+    for (const [position, strategy] of strategies.entries()) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      // A fallback that matches nothing right now is skipped at once: waiting for it would only use the time of the
+      // ones that do match. (The requested strategy waits: the page may still be rendering.)
+      if (position > 0 && (await strategy.locator.count().catch(() => 1)) === 0) {
+        tried.push(strategy.label);
+        continue;
+      }
+      const remaining = strategies.length - position;
+      const share = position === 0 ? Math.ceil(timeoutMs * REQUESTED_SHARE) : Math.max(MIN_FALLBACK_MS, Math.floor(left / remaining));
+      try {
+        await strategy.locator.click({ timeout: Math.min(left, share) });
+        return position === 0 ? { ok: true } : { ok: true, observed: `Strategy used: ${strategy.label} (the requested ${requested} was not found).` };
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        // The requested strategy reports its own failures as they are (a strict-mode error asks for an index).
+        if (position === 0 && !timedOut) throw error;
+        tried.push(timedOut ? strategy.label : `${strategy.label} (unusable)`);
+      }
+    }
+
+    if ("text" in target) {
+      const scan = await scanPage(current);
+      const found = scan === undefined ? undefined : findClickableByText(scan.clickables, text, target.index);
+      tried.push("normalized text");
+      if (found !== undefined) {
+        await current.mouse.click(found.x, found.y);
+        return { ok: true, observed: `Clicked the visible ${found.kind} with the text "${clip(found.text, 60)}", matched after normalizing the text.` };
+      }
+    }
+    return { ok: false, kind: "target_not_found", observed: `${NOT_FOUND_MESSAGE} Tried: ${tried.join(", ")}.` };
   }
 
   /**
@@ -457,9 +516,7 @@ export function createPlaywrightDriver(options: PlaywrightDriverOptions): Browse
         // The runner opens pages itself; this keeps the port total. The guard checks it like any other request.
         return openUrl(new URL(step.url, current.url() === "about:blank" ? baseUrl : current.url()).href, timeoutMs);
       case "click":
-        if ("text" in step.target) return clickByText(current, step.target, timeoutMs);
-        await locatorFor(step.target, current).click(timeout);
-        return { ok: true };
+        return clickChain(current, step.target, timeoutMs);
       case "dismiss_overlay":
         return dismissOverlay(current, timeoutMs);
       case "scroll":

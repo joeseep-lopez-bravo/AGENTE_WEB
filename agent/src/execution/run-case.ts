@@ -288,7 +288,8 @@ export async function runCase(ctx: RunContext, testCase: TestCase, position: num
     const url = redactor.redact(snapshot.value.url).slice(0, 2000) || START_URL;
     const title = redactor.redact(snapshot.value.title).slice(0, 300);
     // A snapshot taken after typing can show what was typed: the values are removed before it reaches the model.
-    const text = redactor.redact(withHeader(snapshot.value.text, url, title)).slice(0, MAX_SNAPSHOT_CHARS);
+    // Only values (typed fields, free text of 4+ characters): the names of links, buttons and fields are never touched.
+    const text = redactor.redactObservation(withHeader(snapshot.value.text, url, title)).slice(0, MAX_SNAPSHOT_CHARS);
 
     const response = await decideNextAction(
       {
