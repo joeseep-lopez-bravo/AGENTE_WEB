@@ -189,10 +189,14 @@ Los esquemas son estrictos en lo que esta pantalla usa (campos obligatorios y va
 
 Los datos de ejemplo y el selector son una herramienta de desarrollo: solo existen en una ejecución `npm run dev` abierta con `?escenarios` (por ejemplo `http://localhost:5173/?escenarios`). Sin esa marca, y en toda compilación de producción, la aplicación usa el servidor real. Aparece **"Escenario de prueba (solo desarrollo)"** y el selector elige qué respuesta de ejemplo contesta la **próxima** revisión, sea cual sea la historia escrita, sin llamar al servidor (tras 3 s simulados). Mientras se usan, se muestra el aviso "Modo demostración".
 
+**Los ejemplos del selector de historias** (los que ve cualquier persona en «Probar con un ejemplo o importar un archivo») son seis historias de la tienda de práctica https://www.saucedemo.com/, de «Básico» a «Avanzado» (`src/fixtures/stories.ts` y `src/fixtures/stories/saucedemo-*.json`). Cada comportamiento y cada texto de mensaje que citan se **observó en el sitio real** con un navegador. Las respuestas grabadas de los escenarios de abajo se produjeron sobre otras tres historias (descuentos, inicio de sesión ambiguo, exportar transacciones) que ya **no están en el selector**; siguen en `src/fixtures/stories/` solo como solicitud de esos escenarios y se pueden cargar con «Importar solicitud desde un archivo JSON».
+
 | Escenario | Devuelve |
 | --- | --- |
-| `completed-rich` (por defecto) | Revisión completa: 5 hallazgos, 5 preguntas, 1 supuesto, 17 casos y 3 brechas. Tres hallazgos sin pregunta, así que Preguntas muestra 8 elementos. Va bien con el ejemplo "Descuentos automáticos". |
-| `completed-es` | Revisión en español de la historia ambigua de inicio de sesión: 7 hallazgos, 4 casos. Va bien con "Inicio de sesión". |
+| `completed-saucedemo-basic` | Revisión en español de «Básico - Inicio de sesión exitoso en SauceDemo»: una observación menor y 4 casos. Cargue ese ejemplo para que las citas coincidan. |
+| `completed-saucedemo-advanced` | Revisión en español de «Avanzado - Compra completa con resumen de importes en SauceDemo»: 2 hallazgos, 1 pregunta, 1 supuesto y 10 casos con los textos reales del sitio. Cargue ese ejemplo para que las citas coincidan. |
+| `completed-rich` (por defecto) | Revisión completa: 5 hallazgos, 5 preguntas, 1 supuesto, 17 casos y 3 brechas. Tres hallazgos sin pregunta, así que Preguntas muestra 8 elementos. Va bien con la historia grabada `discount-rules.json` (importarla). |
+| `completed-es` | Revisión en español de la historia ambigua de inicio de sesión: 7 hallazgos, 4 casos. Va bien con la historia grabada `login-ambiguous.json` (importarla). |
 | `completed-unknown-expected` | Casos límite: resultado esperado desconocido, citas con diferencias de mayúsculas o comillas, una cita ausente, un criterio sin cubrir. Importa `src/fixtures/stories/login-quote-variants.json`. |
 | `completed-minor-only` | Dos observaciones menores, sin preguntas: la historia está lista para cerrar y los casos se generan solos. |
 | `completed-major-no-question` | Un problema mayor sin pregunta: aparece como "Problema sin pregunta" y responderlo habilita "Proponer historia mejorada". |

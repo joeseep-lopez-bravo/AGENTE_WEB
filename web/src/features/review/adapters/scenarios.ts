@@ -5,12 +5,17 @@ import {
   completedMinorOnlyResponse,
   completedMajorNoQuestionResponse,
   completedRichResponse,
+  completedSaucedemoAdvancedResponse,
+  completedSaucedemoBasicResponse,
   completedUnknownExpectedResponse,
   failedPermanentResponse,
   failedRetryableResponse,
   invalidContractResponse,
   loginQuoteVariantsRequest,
   notTestableResponse,
+  recordedDiscountRulesRequest,
+  recordedLoginAmbiguousRequest,
+  recordedNoCriteriaRequest,
 } from "../../../fixtures/responses";
 import { getExampleStory } from "../../../fixtures/stories";
 
@@ -48,11 +53,33 @@ export interface Scenario {
 
 // Pure annotations: these calls have no side effects, so the production bundle can drop this whole
 // module (and every fixture response it references) when nothing uses it.
-const discountRules = /* @__PURE__ */ getExampleStory("discount-rules");
-const loginAmbiguous = /* @__PURE__ */ getExampleStory("login-ambiguous");
-const noCriteria = /* @__PURE__ */ getExampleStory("no-criteria");
+// The recorded responses quote these three stories (they are not offered in the picker any more); the SauceDemo
+// scenarios below pair a simulated response with the picker's own basic and advanced examples.
+const discountRules = recordedDiscountRulesRequest;
+const loginAmbiguous = recordedLoginAmbiguousRequest;
+const noCriteria = recordedNoCriteriaRequest;
+const saucedemoBasic = /* @__PURE__ */ getExampleStory("saucedemo-login-exitoso");
+const saucedemoAdvanced = /* @__PURE__ */ getExampleStory("saucedemo-compra-completa");
 
 export const SCENARIOS = [
+  {
+    id: "completed-saucedemo-basic",
+    label: "SauceDemo básico: inicio de sesión (4 casos)",
+    description:
+      "Revisión en español de la historia básica de SauceDemo (inicio de sesión exitoso): una observación menor y 4 casos. Cargue el ejemplo «Básico - Inicio de sesión exitoso en SauceDemo» para que las citas coincidan.",
+    request: saucedemoBasic,
+    expectation: "completed",
+    behavior: { kind: "respond", body: completedSaucedemoBasicResponse },
+  },
+  {
+    id: "completed-saucedemo-advanced",
+    label: "SauceDemo avanzado: compra completa (10 casos)",
+    description:
+      "Revisión en español de la historia avanzada de SauceDemo (compra completa): dos hallazgos, una pregunta, un supuesto y 10 casos con los textos reales del sitio. Cargue el ejemplo «Avanzado - Compra completa con resumen de importes en SauceDemo» para que las citas coincidan.",
+    request: saucedemoAdvanced,
+    expectation: "completed",
+    behavior: { kind: "respond", body: completedSaucedemoAdvancedResponse },
+  },
   {
     id: "completed-rich",
     label: "Completada, rica (17 casos)",

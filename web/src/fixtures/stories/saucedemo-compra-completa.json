@@ -1,0 +1,51 @@
+{
+  "title": "Compra completa de varios productos en SauceDemo",
+  "story": "Como cliente de la tienda Swag Labs, quiero revisar mi carrito, ver el resumen del pedido con el subtotal, el impuesto y el total, y confirmar la compra, para saber exactamente cuánto pago antes de terminar y recibir la confirmación del pedido.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "text": "La página \"Your Cart\" (https://www.saucedemo.com/cart.html) lista cada producto agregado con su cantidad (\"1\"), su nombre y su precio, con los botones \"Remove\", \"Continue Shopping\" y \"Checkout\". El contador del carrito es igual a la cantidad de productos listados."
+    },
+    {
+      "id": "AC-2",
+      "text": "El botón \"Continue Shopping\" lleva a https://www.saucedemo.com/inventory.html."
+    },
+    {
+      "id": "AC-3",
+      "text": "La página \"Checkout: Overview\" (https://www.saucedemo.com/checkout-step-two.html) lista los mismos productos con su cantidad y su precio, y muestra \"Payment Information:\" con \"SauceCard #31337\" y \"Shipping Information:\" con \"Free Pony Express Delivery!\"."
+    },
+    {
+      "id": "AC-4",
+      "text": "\"Item total\" es la suma de los precios de los productos del carrito: con Sauce Labs Backpack ($29.99), Sauce Labs Bolt T-Shirt ($15.99) y Sauce Labs Onesie ($7.99) se muestra \"Item total: $53.97\"."
+    },
+    {
+      "id": "AC-5",
+      "text": "\"Tax\" es el 8 % de \"Item total\", redondeado al centavo: para $53.97 se muestra \"Tax: $4.32\"; con un solo producto de $29.99 se muestra \"Tax: $2.40\"."
+    },
+    {
+      "id": "AC-6",
+      "text": "\"Total\" es \"Item total\" más \"Tax\": para el pedido de AC-4 se muestra \"Total: $58.29\"."
+    },
+    {
+      "id": "AC-7",
+      "text": "El botón \"Cancel\" de la página de resumen lleva a https://www.saucedemo.com/inventory.html y el contador del carrito conserva la cantidad de productos."
+    },
+    {
+      "id": "AC-8",
+      "text": "El botón \"Finish\" lleva a https://www.saucedemo.com/checkout-complete.html, con el título \"Checkout: Complete!\", el encabezado \"Thank you for your order!\" y el texto \"Your order has been dispatched, and will arrive just as fast as the pony can get there!\"."
+    },
+    {
+      "id": "AC-9",
+      "text": "En la página de confirmación el contador del carrito no se muestra. El botón \"Back Home\" lleva a https://www.saucedemo.com/inventory.html, donde los 6 productos muestran \"Add to cart\"."
+    },
+    {
+      "id": "AC-10",
+      "text": "Con productos en el carrito, elegir \"Reset App State\" en el menú deja de mostrar el contador del carrito, y la página https://www.saucedemo.com/cart.html queda sin productos."
+    }
+  ],
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Datos de envío de ejemplo: \"Ada\", \"Lovelace\", \"12345\". Precios del catálogo: Sauce Labs Backpack $29.99, Sauce Labs Bike Light $9.99, Sauce Labs Bolt T-Shirt $15.99, Sauce Labs Fleece Jacket $49.99, Sauce Labs Onesie $7.99 y Test.allTheThings() T-Shirt (Red) $15.99. Variantes a considerar con la misma contraseña: problem_user, error_user y visual_user (comportamientos propios que esta historia no describe) y performance_glitch_user (la página de productos tarda unos 5 segundos en mostrarse tras iniciar sesión). El usuario locked_out_user no puede iniciar sesión.",
+  "language": "es",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}

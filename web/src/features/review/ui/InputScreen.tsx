@@ -125,7 +125,7 @@ export function InputScreen({
   readonly onSavedCases?: (load: SavedCasesLoad) => void;
   readonly focusOnReturn?: boolean;
 }) {
-  const { controller, scenarioStore } = useSessionApi();
+  const { controller, scenarioStore, examples = EXAMPLE_STORIES } = useSessionApi();
   const { draft } = state;
   const formRef = useRef<HTMLFormElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -400,7 +400,7 @@ export function InputScreen({
           >
             <p className="hint">Cargar un ejemplo reemplaza el contenido actual del formulario.</p>
             <div className="button-row">
-              {EXAMPLE_STORIES.map((example) => (
+              {examples.map((example) => (
                 <button
                   key={example.id}
                   type="button"

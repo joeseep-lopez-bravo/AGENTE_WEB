@@ -1,0 +1,31 @@
+{
+  "title": "Cierre de sesión y acceso sin autenticar en SauceDemo",
+  "story": "Como cliente de la tienda Swag Labs, quiero cerrar mi sesión desde el menú y que las páginas internas no se puedan abrir sin iniciar sesión, para que nadie use mi cuenta desde un equipo compartido.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "text": "Con la sesión iniciada, el botón \"Open Menu\" abre un menú lateral con las opciones \"All Items\", \"Dynamic Catalog\", \"About\", \"Logout\" y \"Reset App State\"."
+    },
+    {
+      "id": "AC-2",
+      "text": "Al elegir \"Logout\" en el menú, la aplicación vuelve a https://www.saucedemo.com/ y muestra el formulario de inicio de sesión con los campos \"Username\" y \"Password\" vacíos."
+    },
+    {
+      "id": "AC-3",
+      "text": "Sin haber iniciado sesión, abrir directamente https://www.saucedemo.com/inventory.html muestra el formulario de inicio de sesión en https://www.saucedemo.com/ con el mensaje \"Epic sadface: You can only access '/inventory.html' when you are logged in.\""
+    },
+    {
+      "id": "AC-4",
+      "text": "Sin haber iniciado sesión, abrir directamente https://www.saucedemo.com/cart.html muestra el mensaje \"Epic sadface: You can only access '/cart.html' when you are logged in.\""
+    },
+    {
+      "id": "AC-5",
+      "text": "Sin haber iniciado sesión, abrir directamente https://www.saucedemo.com/checkout-step-one.html muestra el mensaje \"Epic sadface: You can only access '/checkout-step-one.html' when you are logged in.\""
+    }
+  ],
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Usuario de prueba: standard_user, contraseña secret_sauce. Otros usuarios disponibles: locked_out_user, problem_user, performance_glitch_user, error_user y visual_user (misma contraseña). El menú se abre con el botón \"Open Menu\" y se cierra con \"Close Menu\".",
+  "language": "es",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}

@@ -1,0 +1,253 @@
+{
+  "status": "completed",
+  "contractVersion": "0.3.0",
+  "reviewStatus": "proposed",
+  "assessment": "needs_changes",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "minor",
+      "category": "incomplete",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-5" },
+      "quote": "redondeado al centavo",
+      "explanation": "El criterio no dice cómo se redondea cuando el impuesto cae exactamente en medio centavo. Con los precios del catálogo no ocurre, pero otra combinación podría dar un resultado distinto."
+    },
+    {
+      "id": "F-002",
+      "severity": "major",
+      "category": "incomplete",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-10" },
+      "quote": "deja de mostrar el contador del carrito",
+      "explanation": "El criterio solo describe el contador y el carrito. No dice qué deben mostrar los botones de cada producto en la página de productos después del reinicio.",
+      "question": "¿Qué deben mostrar los botones de cada producto en la página de productos después de elegir \"Reset App State\": \"Add to cart\" en todos?"
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "text": "¿Qué deben mostrar los botones de cada producto en la página de productos después de elegir \"Reset App State\": \"Add to cart\" en todos?",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-10" }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A-001",
+      "statement": "Se asume que el impuesto se redondea al centavo más cercano, con la mitad hacia arriba.",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-5" }
+    }
+  ],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "El carrito lista cada producto con cantidad, nombre y precio",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-1" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-1 define el contenido de la página \"Your Cart\".",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito desde el ícono del carrito."
+      ],
+      "expectedResult": "La página \"Your Cart\" lista los 3 productos con cantidad \"1\", nombre y precio, con los botones \"Remove\", \"Continue Shopping\" y \"Checkout\", y el contador del carrito muestra 3.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "Continue Shopping vuelve a la página de productos",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-2" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-2 define el destino de un botón.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": ["Sesión iniciada con standard_user y un producto en el carrito."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack con \"Add to cart\".",
+        "Abrir el carrito desde el ícono del carrito.",
+        "Pulsar \"Continue Shopping\"."
+      ],
+      "expectedResult": "La aplicación navega a https://www.saucedemo.com/inventory.html.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-003",
+      "title": "El resumen lista los productos y la información de pago y envío",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-3" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-3 define el contenido de la página \"Checkout: Overview\".",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito y pulsar \"Checkout\".",
+        "Completar \"First Name\", \"Last Name\" y \"Zip/Postal Code\" con los datos de prueba y pulsar \"Continue\"."
+      ],
+      "expectedResult": "La página \"Checkout: Overview\" lista los 3 productos con su cantidad y su precio, y muestra \"Payment Information:\" con \"SauceCard #31337\" y \"Shipping Information:\" con \"Free Pony Express Delivery!\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-004",
+      "title": "Item total es la suma de los precios del carrito",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-4" }],
+      "technique": "equivalence_partitioning",
+      "techniqueRationale": "Una combinación de varios productos representa la clase de pedidos con más de un artículo.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack ($29.99), Sauce Labs Bolt T-Shirt ($15.99) y Sauce Labs Onesie ($7.99) con \"Add to cart\".",
+        "Abrir el carrito, pulsar \"Checkout\", completar los datos de envío y pulsar \"Continue\".",
+        "Leer \"Item total\" en la página \"Checkout: Overview\"."
+      ],
+      "expectedResult": "Se muestra \"Item total: $53.97\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-005",
+      "title": "Tax es el 8 % de Item total redondeado al centavo",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-5" }],
+      "technique": "equivalence_partitioning",
+      "techniqueRationale": "Dos pedidos de distinto tamaño comprueban que la tasa se aplica igual y que el resultado se redondea.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito, pulsar \"Checkout\", completar los datos de envío y pulsar \"Continue\".",
+        "Leer \"Tax\" en la página \"Checkout: Overview\".",
+        "Repetir con un solo producto, Sauce Labs Backpack, y leer \"Tax\"."
+      ],
+      "expectedResult": "Con tres productos se muestra \"Tax: $4.32\"; con un solo producto de $29.99 se muestra \"Tax: $2.40\".",
+      "missingInformation": ["Regla de redondeo en medio centavo (F-001)"],
+      "assumptionIds": ["A-001"],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-006",
+      "title": "Total es Item total más Tax",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-6" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-6 define el total como suma de dos valores que se muestran en la misma página.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito, pulsar \"Checkout\", completar los datos de envío y pulsar \"Continue\".",
+        "Leer \"Total\" en la página \"Checkout: Overview\"."
+      ],
+      "expectedResult": "Se muestra \"Total: $58.29\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-007",
+      "title": "Cancel en el resumen vuelve a la página de productos y conserva el carrito",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-7" }],
+      "technique": "state_transition",
+      "techniqueRationale": "Cancelar es una transición desde el resumen que no debe cambiar el contenido del carrito.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito, pulsar \"Checkout\", completar los datos de envío y pulsar \"Continue\".",
+        "Pulsar \"Cancel\" en la página \"Checkout: Overview\"."
+      ],
+      "expectedResult": "La aplicación navega a https://www.saucedemo.com/inventory.html y el contador del carrito muestra 3.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-008",
+      "title": "Finish muestra la confirmación del pedido",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-8" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-8 es el resultado final del flujo de compra.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito, pulsar \"Checkout\", completar los datos de envío y pulsar \"Continue\".",
+        "Pulsar \"Finish\"."
+      ],
+      "expectedResult": "La aplicación navega a https://www.saucedemo.com/checkout-complete.html con el título \"Checkout: Complete!\", el encabezado \"Thank you for your order!\" y el texto \"Your order has been dispatched, and will arrive just as fast as the pony can get there!\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-009",
+      "title": "Back Home vuelve a los productos con el carrito vacío",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-9" }],
+      "technique": "state_transition",
+      "techniqueRationale": "Terminar la compra lleva al estado inicial del catálogo.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce", "First Name: Ada", "Last Name: Lovelace", "Zip/Postal Code: 12345"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack, Sauce Labs Bolt T-Shirt y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el carrito, completar el checkout con los datos de envío y pulsar \"Finish\".",
+        "Observar el ícono del carrito y pulsar \"Back Home\"."
+      ],
+      "expectedResult": "En la confirmación el contador del carrito no se muestra. \"Back Home\" lleva a https://www.saucedemo.com/inventory.html, donde los 6 productos muestran \"Add to cart\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-010",
+      "title": "Reset App State vacía el carrito",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-10" }],
+      "technique": "state_transition",
+      "techniqueRationale": "Reiniciar el estado es una transición que debe dejar el carrito en el estado inicial.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": ["Sesión iniciada con standard_user."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Agregar Sauce Labs Backpack y Sauce Labs Onesie con \"Add to cart\".",
+        "Abrir el menú con \"Open Menu\" y elegir \"Reset App State\".",
+        "Observar el ícono del carrito y abrir https://www.saucedemo.com/cart.html desde el ícono del carrito."
+      ],
+      "expectedResult": "El contador del carrito deja de mostrarse y la página \"Your Cart\" queda sin productos.",
+      "missingInformation": ["Estado de los botones de los productos tras el reinicio (Q-001)"],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [],
+  "meta": { "model": "fixture-model", "attempts": 1 }
+}

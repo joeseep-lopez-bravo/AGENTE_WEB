@@ -9,6 +9,7 @@ import { RESPONSE_FIXTURES } from "../../../fixtures";
 import { makeAnalysis, makeCompleted, makeTestCase } from "../../../test/builders";
 import { captureDownloads, type DownloadCapture } from "../../../test/downloads";
 import { createFakeClock } from "../../../test/fakeClock";
+import { RECORDED_EXAMPLES } from "../../../test/recordedExamples";
 import { TEST_DELAY_MS, answerQuestion, openTab, renderApp, runToResult, submitExample, type AppHarness } from "../../../test/renderApp";
 import { serviceOf } from "../../../test/services";
 
@@ -61,7 +62,7 @@ describe("CH-48: the setting in the Questions tab", () => {
   it("is on by default in the application, with the exact label, and 'Nueva revisión' keeps the person's choice", async () => {
     // The application's own wiring: no `autoCases` prop, so no harness default is involved.
     const clock = createFakeClock(new Date(2026, 11, 17, 12, 0, 0).getTime());
-    render(<App clock={clock} delayMs={TEST_DELAY_MS} initialScenarioId="completed-rich" />);
+    render(<App clock={clock} delayMs={TEST_DELAY_MS} initialScenarioId="completed-rich" examples={RECORDED_EXAMPLES} />);
     const user = userEvent.setup();
     const reviewExample = async () => {
       await user.click(screen.getByTestId("input-options-toggle"));

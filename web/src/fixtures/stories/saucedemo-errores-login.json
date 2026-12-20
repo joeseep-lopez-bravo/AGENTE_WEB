@@ -1,0 +1,39 @@
+{
+  "title": "Errores de inicio de sesión en SauceDemo",
+  "story": "Como cliente de la tienda Swag Labs, quiero que la pantalla de inicio de sesión me explique qué falló cuando mis datos no son válidos, para poder corregirlos o saber que mi usuario no puede entrar.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "text": "Con el campo \"Username\" vacío (con o sin contraseña) y al pulsar \"Login\", aparece el mensaje \"Epic sadface: Username is required\" y no se inicia sesión."
+    },
+    {
+      "id": "AC-2",
+      "text": "Con el usuario \"standard_user\" y el campo \"Password\" vacío, al pulsar \"Login\" aparece el mensaje \"Epic sadface: Password is required\"."
+    },
+    {
+      "id": "AC-3",
+      "text": "Con el usuario \"standard_user\" y una contraseña incorrecta (por ejemplo \"wrong_password\"), aparece el mensaje \"Epic sadface: Username and password do not match any user in this service\"."
+    },
+    {
+      "id": "AC-4",
+      "text": "Con un usuario que no existe (por ejemplo \"no_such_user\") y la contraseña \"secret_sauce\", aparece el mismo mensaje del criterio AC-3."
+    },
+    {
+      "id": "AC-5",
+      "text": "La contraseña distingue mayúsculas de minúsculas: \"standard_user\" con \"SECRET_SAUCE\" muestra el mensaje del criterio AC-3."
+    },
+    {
+      "id": "AC-6",
+      "text": "Con el usuario \"locked_out_user\" y la contraseña \"secret_sauce\", aparece el mensaje \"Epic sadface: Sorry, this user has been locked out.\" y la página sigue en https://www.saucedemo.com/."
+    },
+    {
+      "id": "AC-7",
+      "text": "El mensaje de error tiene un botón para cerrarlo; al pulsarlo, el mensaje desaparece."
+    }
+  ],
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Usuarios de prueba: standard_user, locked_out_user, problem_user, performance_glitch_user, error_user y visual_user. La contraseña de todos es secret_sauce. El campo de usuario muestra el texto de ayuda \"Username\", el de contraseña \"Password\" y el botón se llama \"Login\".",
+  "language": "es",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}
