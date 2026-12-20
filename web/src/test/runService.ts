@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { RUN_REVIEW_NOTICE, type CaseResult, type ExecutionStep, type TraceEntry } from "@contract";
 import type { RunService } from "../features/review/application/ports";
+import type { EvidenceImageOutcome } from "../features/review/domain/executionHtmlReport";
 import type {
   CaseProgress,
   GetRunOutcome,
@@ -117,6 +118,8 @@ export interface ScriptedRunService extends RunService {
   readonly getRunCalls: string[];
   readonly cancelCalls: string[];
   readonly getConfigCalls: number;
+  /** `<runId>/<file>` of every evidence image read for the HTML report. */
+  readonly imageReads: string[];
 }
 
 /** A `RunService` whose answers a test scripts. It records every request so a test can read what was sent. */
@@ -126,16 +129,20 @@ export function scriptedRunService(
     getRun?: GetRunScript;
     cancel?: GetRunOutcome | (() => Promise<GetRunOutcome>);
     config?: RunConfig | null;
+    /** What reading an image answers; `undefined` (or a function that returns it) means a small fake JPEG data URI. */
+    images?: (file: string, signal: AbortSignal) => EvidenceImageOutcome | Promise<EvidenceImageOutcome> | undefined;
   } = {},
 ): ScriptedRunService {
   const startRequests: StartRunRequest[] = [];
   const getRunCalls: string[] = [];
   const cancelCalls: string[] = [];
+  const imageReads: string[] = [];
   let configCalls = 0;
   const service: ScriptedRunService = {
     startRequests,
     getRunCalls,
     cancelCalls,
+    imageReads,
     get getConfigCalls() {
       return configCalls;
     },
@@ -162,6 +169,11 @@ export function scriptedRunService(
       return typeof cancel === "function" ? cancel() : cancel;
     }),
     evidenceUrl: (runId, file) => `/api/runs/${runId}/evidence/${file}`,
+    readEvidenceImage: vi.fn(async (runId: string, file: string, signal: AbortSignal) => {
+      imageReads.push(`${runId}/${file}`);
+      const answer = await options.images?.(file, signal);
+      return answer ?? { ok: true as const, dataUri: `data:image/jpeg;base64,/9j/${btoa(file)}` };
+    }),
   };
   return service;
 }
