@@ -5,6 +5,7 @@ import {
   GoldenKeySchema,
   aggregateMeasures,
   checkThresholds,
+  repairsOf,
   scoreRun,
   summarizeRun,
 } from "../src/evaluation/index.js";
@@ -31,6 +32,9 @@ interface Parts {
   testCases?: object[];
   coverageGaps?: object[];
   attempts?: number;
+  repairs?: number;
+  /** More of `meta`, for example the coverage summary of the two-stage design. */
+  meta?: object;
 }
 
 const completed = (parts: Parts = {}): ReviewResponse =>
@@ -44,7 +48,7 @@ const completed = (parts: Parts = {}): ReviewResponse =>
     assumptions: [],
     testCases: parts.testCases ?? [],
     coverageGaps: parts.coverageGaps ?? [],
-    meta: { model: "m", attempts: parts.attempts ?? 1 },
+    meta: { model: "m", attempts: parts.attempts ?? 1, ...(parts.repairs === undefined ? {} : { repairs: parts.repairs }), ...parts.meta },
   }) as unknown as ReviewResponse;
 
 const blocked = (reason = "credentials_detected"): ReviewResponse =>
@@ -210,6 +214,28 @@ describe("aggregateMeasures and checkThresholds", () => {
     expect(measures.recallMean).toBeCloseTo((1 + 0 + 0) / 3);
     expect(measures.repairRate).toBeCloseTo(1 / 2);
     expect(measures.p95LatencyMs).toBe(60000);
+  });
+
+  it("counts a repair only when one happened: the two stages of the design are two attempts and no repair", () => {
+    const stages = completed({ attempts: 2, repairs: 0 });
+    const repaired = completed({ attempts: 3, repairs: 1 });
+    expect(aggregateMeasures([run(stages, 1), run(stages, 1)]).repairRate).toBe(0);
+    expect(aggregateMeasures([run(stages, 1), run(repaired, 1)]).repairRate).toBe(1 / 2);
+    // The old modes have no `repairs`: every attempt after the first is a repair, as it always was.
+    expect(aggregateMeasures([run(completed({ attempts: 1 }), 1), run(completed({ attempts: 2 }), 1)]).repairRate).toBe(1 / 2);
+  });
+
+  it("derives the repairs of a two-stage record made before the field existed, and says it did", () => {
+    const withCoverage = (attempts: number) => completed({ attempts, meta: { coverage: { items: 1, covered: 1, mainFlowCovered: true, status: "complete" } } });
+    const summaryOf = (response: ReviewResponse) => summarizeRun("x", response, 1) as Extract<ReturnType<typeof summarizeRun>, { status: "completed" }>;
+    const twoStage = withCoverage(2);
+    expect(repairsOf(summaryOf(twoStage), twoStage)).toEqual({ repairs: 0, derived: true });
+    const repaired = withCoverage(3);
+    expect(repairsOf(summaryOf(repaired), repaired)).toEqual({ repairs: 1, derived: true });
+    const single = completed({ attempts: 2 });
+    expect(repairsOf(summaryOf(single), single)).toEqual({ repairs: 1, derived: false });
+    const recorded = completed({ attempts: 4, repairs: 2 });
+    expect(repairsOf(summaryOf(recorded), recorded)).toEqual({ repairs: 2, derived: false });
   });
 
   it("reports stability only for examples with repeated completed runs", () => {

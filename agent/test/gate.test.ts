@@ -62,27 +62,13 @@ describe("evaluateGate", () => {
     expect(result.allowed).toBe(false);
   });
 
-  it("blocks input that contains credentials and does not echo them", () => {
-    const secret = "sk-abcdef1234567890abcdef";
-    const result = evaluateGate(
-      request({
-        acceptanceCriteria: [{ id: "AC-1", text: `Call the API with key ${secret} to log in.` }],
-      }),
-      "claude-sonnet-5-5",
-      { authorizedModels: [] },
-    );
-    expect(result.allowed).toBe(false);
-    if (!result.allowed) {
-      expect(result.response.reason).toBe("credentials_detected");
-      const serialized = JSON.stringify(result.response);
-      expect(serialized).not.toContain(secret);
-      expect(serialized).toContain("AC-1");
-    }
-  });
-
-  it.each([
+  // Product decision: the application works with test data, so the text is never scanned for credentials. Every shape the
+  // former detector refused now goes through, in the story, the criteria, the context and every other field.
+  const CREDENTIAL_SHAPES: Array<[string, string]> = [
+    ["API key", "Call the API with key sk-abcdef1234567890abcdef to log in."],
     ["password assignment", "The login uses password: hunter2secret for the admin."],
     ["bearer token", "Send header Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789"],
+    ["Bearer with dots", "Send Bearer abc.def.ghi.0123456789.abcdef in the header."],
     ["private key", "-----BEGIN RSA PRIVATE KEY-----"],
     ["cloud access key", "The key AKIAABCDEFGHIJKLMNOP is used."],
     ["prefixed identifier", "Set access_token=abcdef123456 before calling."],
@@ -90,54 +76,46 @@ describe("evaluateGate", () => {
     ["uppercase env variable", "Export DB_PASSWORD=Hunter2Hunter2 first."],
     ["quoted JSON value", 'Body is {"password": "hunter2hunter2"}.'],
     ["Spanish keyword", "La contraseña: hunter2hunter2 es del administrador."],
-    ["secret that only starts like a placeholder", "La contraseña: {{hunter2hunter2 es del administrador."],
     ["spoken form", "The password is hunter2hunter2 for the admin."],
     ["URL with credentials", "Connect to postgres://admin:S3cretPass@db.internal:5432/app."],
     ["JWT", "Token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123 was issued."],
     ["GitHub token", "Clone with ghp_abcdefghijklmnopqrstuvwxyz0123456789."],
     ["basic auth header", "Send Authorization: Basic dXNlcjpwYXNzd29yZDEyMzQ1Ng== to log in."],
     ["Anthropic-style key", "Use sk-ant-api03-abcdefghijkl for the call."],
-  ])("detects %s in the story", (_name, story) => {
-    const result = evaluateGate(request({ story }), "claude-sonnet-5-5", { authorizedModels: [] });
-    expect(result.allowed).toBe(false);
+    ["saucedemo credentials", "Usuario: standard_user, Contraseña: secret_sauce"],
+    ["saucedemo messages", 'Usuario vacío: "Epic sadface: Username is required". Contraseña vacía: "Epic sadface: Password is required".'],
+  ];
+
+  it.each(CREDENTIAL_SHAPES)("lets %s through in the story, a criterion and the context", (_name, text) => {
+    for (const overrides of [{ story: text }, { acceptanceCriteria: [{ id: "AC-1", text }] }, { context: text }, { title: text }]) {
+      const result = evaluateGate(request(overrides), "claude-sonnet-5-5", { authorizedModels: [] });
+      expect(result).toEqual({ allowed: true, model: "claude-sonnet-5-5" });
+    }
   });
 
   it.each([
     "As a user, I want to reset my password so that I can sign in again.",
     "Password: minimum 8 characters.",
-    "Password: 8-characters minimum.",
     "Token: expires after 30 minutes.",
-    "The password: required field.",
-    "Secret: question must be answered.",
     "Contraseña: {{password}}",
-    "Password: {{password}}.",
-    "El token es {{api_token}}",
-  ])("does not flag ordinary text: %s", (story) => {
-    const result = evaluateGate(request({ story }), "claude-sonnet-5-5", { authorizedModels: [] });
-    expect(result.allowed).toBe(true);
-  });
-  it("does not flag ordinary text in the extra fields it is asked to scan", () => {
-    const result = evaluateGate(request(), "claude-sonnet-5-5", { authorizedModels: [] }, [
-      ["questions[Q-001].answer", "Password: minimum 8 characters."],
-      ["questions[Q-002].comment", undefined],
-    ]);
-    expect(result.allowed).toBe(true);
+  ])("lets ordinary text through too: %s", (story) => {
+    expect(evaluateGate(request({ story }), "claude-sonnet-5-5", { authorizedModels: [] }).allowed).toBe(true);
   });
 
-  it("scans extra human text fields with the same credential patterns and names them without their value", () => {
-    const secret = "sk-abcdef1234567890abcdef";
-    const result = evaluateGate(request(), "claude-sonnet-5-5", { authorizedModels: [] }, [
-      ["questions[Q-001].answer", `The key is ${secret}`],
-      ["assumptions[A-001].comment", "The password is hunter2hunter2 for the admin."],
-    ]);
+  it("still applies the rules that are not about the text: the data classification and the restricted models", () => {
+    const secretStory = request({ story: "The password is hunter2hunter2 for the admin.", dataAuthorization: authorized });
+    const result = evaluateGate(secretStory, "claude-sonnet-5-5", { authorizedModels: [] });
     expect(result.allowed).toBe(false);
-    if (!result.allowed) {
-      expect(result.response.reason).toBe("credentials_detected");
-      const serialized = JSON.stringify(result.response);
-      expect(serialized).toContain("questions[Q-001].answer");
-      expect(serialized).toContain("assumptions[A-001].comment");
-      expect(serialized).not.toContain(secret);
-      expect(serialized).not.toContain("hunter2hunter2");
+    if (!result.allowed) expect(result.response.reason).toBe("authorization_missing");
+    expect(evaluateGate(request({ story: "password: hunter2secret" }), "rits/zai-org/glm-5-3", { authorizedModels: [] }).allowed).toBe(false);
+  });
+
+  it("keeps parsing a blocked response with the former reason, but the gate never emits it", () => {
+    const old = { status: "blocked", contractVersion: "0.5.0", reason: "credentials_detected", requiredValidation: ["Remove them."] };
+    expect(ReviewResponseSchema.safeParse(old).success).toBe(true);
+    for (const [, text] of CREDENTIAL_SHAPES) {
+      const result = evaluateGate(request({ story: text, context: text }), "claude-sonnet-5-5", { authorizedModels: [] });
+      expect(result.allowed).toBe(true);
     }
   });
 });

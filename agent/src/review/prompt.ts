@@ -6,7 +6,7 @@ import {
 } from "../contract/index.js";
 import type { IcaMessage } from "../ica/index.js";
 
-const SOURCE_REF = `{"kind": "story" | "acceptance_criterion" | "context", "id": "<criterion id, only for acceptance_criterion>"}`;
+export const SOURCE_REF = `{"kind": "story" | "acceptance_criterion" | "context", "id": "<criterion id, only for acceptance_criterion>"}`;
 
 const REVIEW_SECTION = `## Review (static testing)
 Check clarity, completeness, consistency and testability. Look for ambiguous or subjective words, missing rules, missing error handling, contradictions between the story and its criteria, and statements that cannot be verified. An ambiguity finding must carry a question for the responsible person.`;
@@ -39,9 +39,9 @@ Each test case must be atomic (one behavior), independent, traceable through sou
 const FINDING_JSON = `{"id": "F-001", "severity": "blocker" | "major" | "minor", "category": "ambiguity" | "incomplete" | "inconsistency" | "untestable" | "missing_rule", "sourceRef": SourceRef, "quote": "verbatim text", "explanation": "why it is a problem", "question": "required for ambiguity"}`;
 const ANALYSIS_FINDING_JSON = `{"id": "F-001", "severity": "blocker" | "major" | "minor", "category": "ambiguity" | "incomplete" | "inconsistency" | "untestable" | "missing_rule", "sourceRef": SourceRef, "quote": "verbatim text", "explanation": "why it is a problem", "question": "optional, see the rules for questions"}`;
 const QUESTION_JSON = `{"id": "Q-001", "text": "question for the responsible person", "sourceRef": SourceRef}`;
-const ASSUMPTION_JSON = `{"id": "A-001", "statement": "assumption made", "sourceRef": SourceRef}`;
-const GAP_JSON = `{"sourceRef": SourceRef, "reason": "..."}`;
-const TEST_CASE_FIELDS = `"id": "TC-001", "title": "...", "sourceRefs": [SourceRef], "technique": "<allowed value>", "techniqueRationale": "...", "type": "positive" | "negative" | "boundary", "priority": "high" | "medium" | "low", "preconditions": ["..."], "testData": ["..."], "steps": ["..."], "expectedResult": "text or null", "missingInformation": ["..."], "assumptionIds": ["A-001"]`;
+export const ASSUMPTION_JSON = `{"id": "A-001", "statement": "assumption made", "sourceRef": SourceRef}`;
+export const GAP_JSON = `{"sourceRef": SourceRef, "reason": "..."}`;
+export const TEST_CASE_FIELDS = `"id": "TC-001", "title": "...", "sourceRefs": [SourceRef], "technique": "<allowed value>", "techniqueRationale": "...", "type": "positive" | "negative" | "boundary", "priority": "high" | "medium" | "low", "preconditions": ["..."], "testData": ["..."], "steps": ["..."], "expectedResult": "text or null", "missingInformation": ["..."], "assumptionIds": ["A-001"]`;
 
 /** The `full` mode prompt: review and test cases in one call. Do not change it without re-running the golden set. */
 export const SYSTEM_PROMPT = `You are a QA analyst. You review one user story and propose test cases following ISTQB CTFL 4.0 practices. Your output is a proposal for a human QA professional. You never approve, certify or execute anything.
@@ -132,6 +132,15 @@ Return ONLY one JSON object, with no markdown and no commentary, with exactly th
 SourceRef = ${SOURCE_REF}
 Use "ready" when the story is testable as it stands, "not_testable" when no meaningful test can be derived, otherwise "needs_changes".`;
 
+/**
+ * The analysis prompt with the knowledge of K-09 after it (the static review and acceptance criteria modules). The block
+ * also asks for the two checks K-09 adds, without changing the output shape. Without knowledge the prompt is unchanged.
+ */
+export function withAnalysisKnowledge(prompt: string, knowledge: string): string {
+  if (knowledge === "") return prompt;
+  return `${prompt}\n\n## Expert knowledge (ISTQB CTFL 4.0)\nUse these practices in the review. Also check that the story has an identifiable primary intent and that each acceptance criterion is testable as written; report a problem as a finding in the usual way. They do not override the rules above, and the output keeps the same keys.\n\n${knowledge}`;
+}
+
 const SYSTEM_PROMPTS = {
   full: SYSTEM_PROMPT,
   analysis: ANALYSIS_SYSTEM_PROMPT,
@@ -144,7 +153,7 @@ const INSTRUCTIONS = {
   cases: "Write test cases for this user story and respond with the JSON object only.",
 } as const;
 
-function casesData(input: CasesInput) {
+export function casesData(input: CasesInput) {
   return {
     closed: input.closed,
     questions: input.questions,
@@ -154,7 +163,7 @@ function casesData(input: CasesInput) {
   };
 }
 
-export function buildMessages(request: ReviewRequest, runTag?: string): IcaMessage[] {
+export function buildMessages(request: ReviewRequest, runTag?: string, knowledge = ""): IcaMessage[] {
   const mode = request.mode ?? "full";
   const input = {
     title: request.title,
@@ -172,7 +181,7 @@ export function buildMessages(request: ReviewRequest, runTag?: string): IcaMessa
   // ICA caches identical requests; evaluations add a tag so repeated runs are real, independent calls.
   const tag = runTag === undefined ? "" : `\nEvaluation run tag: ${runTag}. It has no meaning for the review.`;
   return [
-    { role: "system", content: SYSTEM_PROMPTS[mode] },
+    { role: "system", content: mode === "analysis" ? withAnalysisKnowledge(ANALYSIS_SYSTEM_PROMPT, knowledge) : SYSTEM_PROMPTS[mode] },
     {
       role: "user",
       content: `${INSTRUCTIONS[mode]}\n<story_input>\n${data}\n</story_input>${tag}`,

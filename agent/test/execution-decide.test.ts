@@ -22,7 +22,7 @@ describe("decideNextAction (X-38 to X-40)", () => {
   it("returns an act decision with the agent's reason, and the usual envelope", async () => {
     const { client, calls } = scriptedClient([search]);
     const response = await decideNextAction(request(), deps(client));
-    expect(response).toMatchObject({ status: "completed", contractVersion: "0.5.0", reviewStatus: "proposed", decision: { kind: "act", reason: "Avanzo hacia el objetivo." } });
+    expect(response).toMatchObject({ status: "completed", contractVersion: "0.6.0", reviewStatus: "proposed", decision: { kind: "act", reason: "Avanzo hacia el objetivo." } });
     expect(response.status === "completed" && response.meta).toMatchObject({ model: "claude-sonnet-5-5", attempts: 1, usage: { totalTokens: 10 } });
     expect(calls).toHaveLength(1);
   });
@@ -122,12 +122,13 @@ describe("decideNextAction (X-38 to X-40)", () => {
   });
 
   describe("gate and model validation", () => {
-    it("refuses to send a case with credentials, without calling the model", async () => {
+    it("sends a case with credentials to the model intact and decides normally (product decision: test data)", async () => {
       const { client, calls } = scriptedClient([search]);
-      const unsafe = makeCase("TC-001", { steps: ["Log in with password: Hunter2secret!"] });
-      const response = await decideNextAction(request({ testCase: unsafe }), deps(client));
-      expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-      expect(calls).toHaveLength(0);
+      const withSecret = makeCase("TC-001", { steps: ["Log in with password: Hunter2secret!"] });
+      const response = await decideNextAction(request({ testCase: withSecret }), deps(client));
+      expect(response.status).toBe("completed");
+      expect(calls).toHaveLength(1);
+      expect(JSON.stringify(calls[0]!.messages)).toContain("Hunter2secret!");
     });
 
     it("refuses a restricted model and an unauthorized model for authorized data", async () => {

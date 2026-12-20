@@ -502,7 +502,7 @@ export const RESPONSIBLE_USE_NOTICE =
   "Ejecute solo en sitios que le pertenecen o que tiene permiso de probar. Algunos sitios bloquean la automatización.";
 
 export const SYNTHETIC_RUN_NOTICE =
-  "Solo datos sintéticos. No escriba credenciales reales ni datos de personas: los valores que ponga aquí no van al modelo ni a los informes de la ejecución; se envían una sola vez al servidor al empezar y se recuerdan solo en la memoria de esta sesión.";
+  "Solo datos sintéticos. No escriba datos de personas: los valores que ponga aquí no van al modelo ni a los informes de la ejecución; se envían una sola vez al servidor al empezar y se recuerdan solo en la memoria de esta sesión.";
 
 /** One line per case for the screen reader when a case finishes. */
 export function describeCaseFinished(caseResult: Pick<CaseProgress, "caseId" | "status">): string {

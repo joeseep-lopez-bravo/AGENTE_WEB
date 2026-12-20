@@ -320,7 +320,7 @@ describe("questions: review again (W-33, W-35, AC-W15)", () => {
 describe("questions: a later round that does not complete (W-35)", () => {
   it.each([
     ["failed", RESPONSE_FIXTURES.failedPermanent, "screen-failed"],
-    ["blocked", RESPONSE_FIXTURES.blockedCredentials, "screen-blocked"],
+    ["blocked", RESPONSE_FIXTURES.blockedAuthorization, "screen-blocked"],
   ] as const)("W-35: when round 2 is %s, going back returns to the previous result with its answers", async (_name, body, screenId) => {
     const { service } = sequenceService(rich, body);
     const harness = renderApp({ service });

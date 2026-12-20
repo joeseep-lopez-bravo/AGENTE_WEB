@@ -2,6 +2,7 @@ import {
   CONTRACT_VERSION,
   type Assumption,
   type CompletedResponse,
+  type CoverageItem,
   type Finding,
   type OpenItem,
   type ReviewRequest,
@@ -26,6 +27,7 @@ import {
   type VerificationSummary,
 } from "./chainView";
 import { computeStoryClosure, isClosureConfirmed } from "./closure";
+import { buildCoverageOverview, coverageMetaOf, describeCoverageChecks, MAIN_FLOW_COVERED_TEXT, MAIN_FLOW_MISSING_TEXT, type CoverageOverview } from "./coverageItems";
 import {
   EXECUTION_TEST_DATA_FILE_NOTICE,
   EXECUTION_TEST_DATA_HEADING,
@@ -38,11 +40,13 @@ import {
   CATEGORY_LABEL,
   CHAIN_LABEL,
   CHANGE_KIND_LABEL,
+  COVERAGE_KIND_LABEL,
   DECISION_LABEL,
   FINDING_DECISION_LABEL,
   PRIORITY_LABEL,
   PROBLEM_WITHOUT_QUESTION_LABEL,
   QUESTION_STATUS_LABEL,
+  RISK_LABEL,
   SEVERITY_LABEL,
   TECHNIQUE_LABEL,
   TEST_TYPE_LABEL,
@@ -207,6 +211,21 @@ export interface ExportedAssumption extends Assumption {
   readonly review: AssumptionReview;
 }
 
+/** What the two-stage design covered (K-11): the summary and each coverage item with the cases that cover it. */
+export interface ExportedCoverage {
+  /** What the agent reported: `partial` when a check still failed after its repair, `unknown` when it gave no summary. */
+  readonly status: CoverageOverview["status"];
+  readonly items: number;
+  /** Items with at least one case. */
+  readonly covered: number;
+  readonly mainFlowCovered: boolean;
+  /** The checks that failed, as the agent wrote them. */
+  readonly failedChecks?: readonly string[];
+  readonly knowledgeVersion?: string;
+  readonly knowledgeModules?: readonly string[];
+  readonly coverageItems: readonly (CoverageItem & { readonly testCaseIds: readonly string[] })[];
+}
+
 export interface ExportDocument {
   readonly header: ExportHeader;
   readonly request: {
@@ -232,6 +251,8 @@ export interface ExportDocument {
   /** Every question with its status and answer; omitted when the scope is `approved_test_cases`. */
   readonly questions?: readonly ExportedQuestion[];
   readonly coverageGaps?: CompletedResponse["coverageGaps"];
+  /** Only with the two-stage design and the full scope: the coverage items and which cases cover them (K-11). */
+  readonly coverage?: ExportedCoverage;
   /** Omitted with the approved-only scope, and when there is no improvement. */
   readonly improvedStory?: ExportedImprovement;
   readonly verification?: ExportedVerification;
@@ -430,6 +451,7 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
 
   const improvement = exportImprovement(response, review, chain);
   const ids = buildQuestionIdMap(response);
+  const coverage = buildCoverageOverview(coverageMetaOf(response, chain.cases?.meta), response.testCases);
   return {
     ...base,
     ...(improvement ?? {}),
@@ -453,6 +475,21 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
     assumptions: exportedAssumptions(response.assumptions),
     testCases,
     coverageGaps: response.coverageGaps,
+    ...(coverage === null ? {} : { coverage: exportedCoverage(coverage) }),
+  };
+}
+
+/** The coverage as it goes in the JSON: what the screen shows, without a sentence of ours in place of the agent's checks. */
+function exportedCoverage(overview: CoverageOverview): ExportedCoverage {
+  return {
+    status: overview.status,
+    items: overview.itemCount,
+    covered: overview.coveredCount,
+    mainFlowCovered: overview.mainFlow === "covered",
+    ...(overview.failedChecks.length === 0 ? {} : { failedChecks: overview.failedChecks }),
+    ...(overview.knowledgeVersion === undefined ? {} : { knowledgeVersion: overview.knowledgeVersion }),
+    ...(overview.knowledgeModules.length === 0 ? {} : { knowledgeModules: overview.knowledgeModules }),
+    coverageItems: overview.rows.map(({ item, testCaseIds }) => ({ ...item, testCaseIds })),
   };
 }
 
@@ -587,6 +624,14 @@ function renderTestCase(
   lines.push(
     `- Fuentes: ${escapeMarkdown(testCase.sourceRefs.map(formatSourceRef).join(", "))}`,
     `- Técnica: ${TECHNIQUE_LABEL[testCase.technique]}. ${escapeMarkdown(testCase.techniqueRationale)}`,
+  );
+  if (testCase.coverageItemId !== undefined) {
+    lines.push(`- Elemento de cobertura: ${escapeMarkdown(testCase.coverageItemId)}`);
+  }
+  if (testCase.riskLevel !== undefined) {
+    lines.push(`- Riesgo: ${RISK_LABEL[testCase.riskLevel]}`);
+  }
+  lines.push(
     `- Tipo: ${TEST_TYPE_LABEL[testCase.type]}`,
     `- Prioridad: ${PRIORITY_LABEL[testCase.priority]}`,
     "- Precondiciones:",
@@ -612,6 +657,33 @@ function renderTestCase(
     );
   }
   return [...lines, ""];
+}
+
+/**
+ * The coverage items of the two-stage design as a table (K-11), with the state of the main flow and, when the result
+ * is partial, what could not be satisfied in plain Spanish. Every string that came from the agent is escaped.
+ */
+function renderCoverage(coverage: ExportedCoverage): string[] {
+  const problems = describeCoverageChecks(coverage.failedChecks ?? []);
+  return [
+    "## Cobertura",
+    "",
+    ...(coverage.status === "unknown" ? [] : [`- Estado: ${coverage.status === "partial" ? "parcial" : "completa"}`]),
+    `- ${coverage.mainFlowCovered ? MAIN_FLOW_COVERED_TEXT : MAIN_FLOW_MISSING_TEXT}`,
+    `- Elementos de cobertura: ${coverage.items}, con caso de prueba: ${coverage.covered}`,
+    ...(coverage.knowledgeModules === undefined
+      ? []
+      : [`- Conocimiento usado${coverage.knowledgeVersion === undefined ? "" : ` (versión ${escapeMarkdown(coverage.knowledgeVersion)})`}: ${escapeMarkdown(coverage.knowledgeModules.join(", "))}`]),
+    ...(problems.length === 0 ? [] : ["- Comprobaciones que no se cumplieron:", ...problems.map((problem) => `  - ${escapeMarkdown(problem)}`)]),
+    "",
+    "| Elemento | Tipo | Técnica | Riesgo | Descripción | Casos de prueba |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...coverage.coverageItems.map(
+      (item) =>
+        `| ${escapeMarkdown(item.id)} | ${COVERAGE_KIND_LABEL[item.kind]} | ${TECHNIQUE_LABEL[item.technique]} | ${RISK_LABEL[item.risk]} | ${escapeMarkdown(item.description)} | ${item.testCaseIds.length === 0 ? "(ninguno)" : escapeMarkdown(item.testCaseIds.join(", "))} |`,
+    ),
+    "",
+  ];
 }
 
 function renderImprovement(improved: ExportedImprovement, verification: ExportedVerification): string[] {
@@ -835,6 +907,10 @@ export function buildMarkdownExport(input: ExportInput): string {
             "",
           ]),
     );
+  }
+
+  if (doc.coverage !== undefined) {
+    lines.push(...renderCoverage(doc.coverage));
   }
 
   const testData = exportedTestData(input);

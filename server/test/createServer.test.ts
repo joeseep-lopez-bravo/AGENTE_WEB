@@ -264,7 +264,7 @@ describe("GET /api/health", () => {
     const reply = await testApp.app.inject({ method: "GET", url: "/api/health" });
 
     expect(reply.statusCode).toBe(200);
-    expect(JSON.parse(reply.body)).toEqual({ status: "ok", model: "some-model", contractVersion: "0.5.0" });
+    expect(JSON.parse(reply.body)).toEqual({ status: "ok", model: "some-model", contractVersion: "0.6.0" });
   });
 });
 

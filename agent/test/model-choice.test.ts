@@ -95,7 +95,9 @@ function recordingClient(reply: unknown) {
   return { client, calls };
 }
 
-const operationDeps = (client: ChatClient) => ({ ...deps(client), model: DEFAULT_MODEL });
+// The model choice is checked on the original single-call cases path here (one reply, one call); the two-stage design
+// uses the same request model and is covered in design-pipeline.test.ts.
+const operationDeps = (client: ChatClient) => ({ ...deps(client), model: DEFAULT_MODEL, casesPipeline: "single" as const });
 
 const completed = <T extends { status: string }>(response: T) => {
   if (response.status !== "completed") throw new Error(`expected completed, got ${JSON.stringify(response)}`);

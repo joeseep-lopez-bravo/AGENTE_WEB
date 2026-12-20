@@ -33,8 +33,8 @@ export const completedResponse: ReviewResponse = {
 export const blockedResponse: ReviewResponse = {
   status: "blocked",
   contractVersion: CONTRACT_VERSION,
-  reason: "credentials_detected",
-  requiredValidation: ["Remove the credentials and resubmit."],
+  reason: "authorization_missing",
+  requiredValidation: ["No model is approved for authorized data in this environment."],
 };
 
 export const failedResponse: Extract<ReviewResponse, { status: "failed" }> = {

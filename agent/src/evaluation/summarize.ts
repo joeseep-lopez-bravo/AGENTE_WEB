@@ -18,6 +18,8 @@ export type RunSummary = RunBase &
         coverageGaps: number;
         techniques: Record<string, number>;
         attempts: number;
+        /** Calls made only to fix a reply (see `ResponseMeta.repairs`). Absent in records made before it existed. */
+        repairs?: number;
         totalTokens: number | undefined;
       }
     | { status: "failed"; errorCode: string }
@@ -60,8 +62,23 @@ export function summarizeRun(example: string, response: ReviewResponse, latencyM
     coverageGaps: response.coverageGaps.length,
     techniques,
     attempts: response.meta.attempts,
+    ...(response.meta.repairs === undefined ? {} : { repairs: response.meta.repairs }),
     totalTokens: response.meta.usage?.totalTokens,
   };
+}
+
+/** The stages of the two-stage design: its first two calls are not repairs. */
+const TWO_STAGE_CALLS = 2;
+
+/**
+ * How many calls of a completed run only fixed a reply. A record that says so (`repairs`) is read as written. For the old
+ * modes every attempt after the first is a repair. A record of the two-stage design made before `repairs` existed has
+ * `attempts` of at least 2 (one per stage), so only what is above that is a repair: it is derived, and `derived` says so.
+ */
+export function repairsOf(summary: Extract<RunSummary, { status: "completed" }>, response?: ReviewResponse): { repairs: number; derived: boolean } {
+  if (summary.repairs !== undefined) return { repairs: summary.repairs, derived: false };
+  const twoStage = response?.status === "completed" && response.meta.coverage !== undefined;
+  return twoStage ? { repairs: Math.max(0, summary.attempts - TWO_STAGE_CALLS), derived: true } : { repairs: Math.max(0, summary.attempts - 1), derived: false };
 }
 
 /** Groups runs by example to show how stable the agent is across repeated runs. */

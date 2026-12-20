@@ -49,7 +49,7 @@ describe("session controller", () => {
   });
 
   it("notifies subscribers and stops after unsubscribe", async () => {
-    const { clock, controller } = setup("blocked-credentials");
+    const { clock, controller } = setup("blocked-authorization");
     const listener = vi.fn();
     const unsubscribe = controller.subscribe(listener);
     controller.submit();

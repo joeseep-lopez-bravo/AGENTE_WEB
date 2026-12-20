@@ -5,14 +5,14 @@ import { renderApp, runToResult, submitExample } from "../../../test/renderApp";
 import { sequenceService } from "../../../test/services";
 
 describe("blocked and failed states (W-14, W-15)", () => {
-  it("AC-W3: credentials blocked shows the reason, the required validation and that nothing was sent", async () => {
-    const harness = renderApp({ scenario: "blocked-credentials" });
+  it("AC-W3: a blocked review shows the reason, the required validation and that nothing was sent", async () => {
+    const harness = renderApp({ scenario: "blocked-authorization" });
     await runToResult(harness);
 
     expect(screen.getByTestId("screen-blocked")).toBeInTheDocument();
     expect(screen.getByTestId("blocked-heading")).toHaveFocus();
-    expect(screen.getByTestId("blocked-reason")).toHaveTextContent("Se detectaron posibles credenciales");
-    expect(screen.getByTestId("blocked-required-validation")).toHaveTextContent("Possible credentials were found");
+    expect(screen.getByTestId("blocked-reason")).toHaveTextContent("Falta la autorización");
+    expect(screen.getByTestId("blocked-required-validation")).toHaveTextContent("No model is approved");
     expect(screen.getByTestId("blocked-nothing-sent")).toHaveTextContent("No se envió nada al modelo");
     expect(screen.getByTestId("blocked-nothing-sent")).toHaveTextContent("no hay resultados");
     expect(screen.queryByTestId("screen-result")).not.toBeInTheDocument();

@@ -41,7 +41,7 @@ Cuando la respuesta del modelo incumple una regla, el modelo recibe **un intento
 - **Revisión.** Cada criterio citado existe, cada cita de un hallazgo aparece literal en su fuente, y (en `full` y `cases`) cada criterio tiene un caso o una brecha declarada. En `cases`: un caso provisional cita en `dependsOn` ids que existen; una historia cerrada no tiene casos provisionales; un caso con información faltante o un supuesto sin confirmar debe ser provisional; ningún caso se apoya en un supuesto que la persona marcó como incorrecto.
 - **Mejora.** Todo cambio `answer` cita una pregunta respondida y todo `assumption`, un supuesto confirmado; `before` y `after` son literales; toda parte editada tiene su cambio; los criterios conservan sus ids y no se añaden ni se quitan; toda pregunta sin responder o en "No aplica" es un punto abierto; y la **guarda anti-invención** ([src/chain/invention.ts](./src/chain/invention.ts)) no encuentra ningún número ni nombre propio que no esté en la historia original, los criterios, el contexto o las respuestas. Es una comprobación de vocabulario y números, no reconocimiento de entidades: su comentario de cabecera explica sus límites.
 - **Verificación.** Cada hallazgo recibe exactamente un veredicto, las citas son literales, y un hallazgo cuya pregunta quedó sin responder o en "No aplica" nunca es `resolved` (la respuesta se rechaza, no se corrige a la baja).
-- **Puerta.** Se ejecuta primero sobre todo el texto humano de cada operación (respuestas, comentarios, contexto, historia mejorada). Una credencial hace la respuesta `blocked` y el valor no se repite jamás.
+- **Puerta.** Se ejecuta primero en cada operación y solo mira el modelo y la clasificación de los datos (ver «La puerta de autorización»). El texto humano (historia, criterios, contexto, respuestas, historia mejorada) **no se escanea**: contraseñas, claves o tokens de prueba llegan al modelo tal cual.
 - **Idioma.** El de salida sigue el campo `language` de la solicitud original.
 
 ## Rondas de revisión que terminan
@@ -93,9 +93,131 @@ Cómo leer la salida: una fila por historia y ronda.
 
 El resumen lista las historias que llegaron a una ronda con nada abierto en 3 rondas o menos (objetivo provisional: 80 % o más), dentro del máximo, y las que nunca. La salida completa se guarda en `evaluations/converge-<modelo>-<hora>.json`.
 
+## Diseño de casos en dos etapas y conocimiento ISTQB
+
+Requisitos: [docs/features/qa-agent-istqb/requirements.es.md](../docs/features/qa-agent-istqb/requirements.es.md) (K-01 a K-13). Un mismo texto daba 3 casos una vez y 7 otra, y los casos no siempre eran coherentes con la historia (una historia de inicio de sesión debe tener siempre su caso de inicio de sesión). El modo `cases` ya no escribe los casos en una sola llamada: separa **qué hay que cubrir** de **cómo se prueba**, y revisa cada paso con código, no con el modelo.
+
+```
+historia cerrada ── router ──► Etapa 1: análisis de pruebas ──► validadores ──(una reparación dirigida)──┐
+ (casesInput)    (conocimiento)   coverageItems CI-001…, brechas, supuestos                               │
+                                                                                                         ▼
+                       respuesta `cases` ◄── validadores ◄── Etapa 2: diseño: UN caso por ítem ◄── router
+                       (meta.coverage)        (una reparación dirigida)     coverageItemId obligatorio
+```
+
+- **Etapa 1, `analyzeTestConditions`** (también es una operación pública, con la misma puerta, validación de modelo, reparación y envoltura `completed | failed | blocked`). Devuelve ítems de cobertura `{id: "CI-001", sourceRefs, technique, kind, description, risk}` con `kind` en `main_flow | acceptance | partition | boundary | decision_rule | transition | negative`, brechas y supuestos. El prompt pide **exactamente un** ítem `main_flow` (la intención principal de la historia), **al menos uno por criterio** y los mínimos de cada técnica, y nunca inventar reglas.
+- **Etapa 2** escribe **exactamente un caso por ítem**, con `coverageItemId` obligatorio, la técnica del ítem y `sourceRefs` dentro de los del ítem. Conserva las reglas de siempre (atómico, resultado esperado explícito, datos concretos, supuestos, casos provisionales si la historia no está cerrada) y reutiliza la validación del modo `cases` de una sola llamada.
+- **Orden canónico** (K-08): el código ordena los ítems por fuente (la historia, luego los criterios en su orden) y por tipo, y los **renumera** `CI-001…`; los casos siguen el orden de los ítems y se numeran `TC-001…`. Los mismos ítems dan los mismos ids, y **el número de casos es el número de ítems**.
+- **Modos que no cambian.** `full` es idéntico (su prompt sigue fijado por sha256) y no envía temperatura. `analysis` (K-09) mantiene su salida; solo añade a su prompt los módulos `static-review` y `acceptance-criteria` y pide comprobar que la historia tiene una intención principal identificable y que cada criterio es comprobable tal como está escrito. La llamada única de `cases` sigue disponible con `casesPipeline: "single"` (la usan sus pruebas).
+
+### El router de conocimiento (K-04)
+
+[`src/knowledge/router.ts`](./src/knowledge/router.ts) es una función **pura y determinista** de la historia y del propósito (`analysis`, `test_analysis`, `design`). Lee las palabras del título, la historia, los criterios y el contexto, en español e inglés y sin tildes:
+
+| Señal en el texto | Módulos que suma |
+| --- | --- |
+| Umbrales, rangos, fechas, longitudes, porcentajes, importes («al menos», «máximo», «de 8 a 20 caracteres», «30 minutos», «at most») | `boundary-value-analysis` y `equivalence-partitioning` |
+| Varias condiciones que deciden juntas («si … y …», cupones, niveles, «no puede combinarse») | `decision-table` |
+| Estados, eventos, transiciones («activo/inactivo», «bloqueada», «reservado», «tras», «una vez») | `state-transition` |
+| Autenticación, autorización, archivos, manejo de entradas | `experience-based` (pensamiento negativo y de seguridad) |
+| Rendimiento, accesibilidad, seguridad, compatibilidad, «en menos de 2 segundos» | `non-functional` |
+| Siempre (análisis de pruebas) | `process-and-traceability`, `acceptance-criteria`, `test-case-quality` (+ `risk-based-prioritization`, porque cada ítem lleva un riesgo) |
+
+Para `analysis` solo `static-review` y `acceptance-criteria`; para `design`, `test-case-quality` más los módulos de las técnicas de los ítems elegidos. Con un **presupuesto de 6.000 tokens estimados** por llamada, descarta primero lo menos relevante y lo anota en `dropped`; devuelve el motivo de cada módulo elegido. Es léxico: se puede equivocar en ambos sentidos (un falso positivo cuesta tokens; un falso negativo, un módulo que el modelo no vio). La lista de módulos es un parámetro (`deps.knowledgeModules`), por defecto el paquete real de [`src/knowledge/modules/`](./src/knowledge/modules).
+
+### Validadores y resultado `partial` (K-07)
+
+[`src/design/validators.ts`](./src/design/validators.ts) son funciones puras que devuelven **comprobaciones fallidas estructuradas**:
+
+| Nivel | Comprobación |
+| --- | --- |
+| Ítems | falta el `main_flow` · cada criterio tiene ítem o brecha · **una brecha no tapa un criterio que se puede probar** (`criterion_declared_gap_but_testable`) · **señales de técnica** (`missing_signal_*`, abajo) · cada frontera (`boundary`) lleva un `group` y viene en **pares** (los dos lados del límite; el `group` es el mismo texto en ambos) · mínimos por técnica (2 para frontera, tabla de decisión y transiciones; la partición necesita 2 clases solo si no hay fronteras) · cantidad entre un ítem por criterio comprobable y el **techo** `3 × criterios + 4` (`4 × criterios + 4` con una tabla de decisión; abajo) · ids únicos |
+| Casos | un caso por ítem · ningún caso huérfano · misma técnica que el ítem · `sourceRefs` dentro de los del ítem · ids únicos |
+
+**Señales de técnica (corrida real de terra del 20/12).** La primera evaluación real mostró que el análisis podía colapsar a ítems `acceptance_criteria_based` aunque la historia dijera «mayor que 0.00 y como máximo el saldo», y que las tablas de decisión desaparecían. El router ya detecta esas palabras para elegir módulos; ahora **las mismas señales** (`techniqueSignals`, una sola detección) se exigen como ítems:
+
+| Señal en la historia | Se exige | Código |
+| --- | --- | --- |
+| Límites, rangos, fechas, importes, longitudes | al menos un ítem `boundary` (el par de un límite). **No se exige partición**: los valores límite se derivan de las particiones (ISTQB CTFL 4.0, 4.2.2), y exigir las dos disparaba la reparación dirigida en la mayoría de las salidas reales sin ganar cobertura. El prompt sigue animando a escribirlas, pero ya no es una comprobación | `missing_signal_boundary` |
+| Condiciones que deciden juntas, **o un conjunto de reglas**: al menos 3 líneas con un número y un resultado («free», «costs», «rejected», «approved»…) y al menos 2 resultados distintos | al menos un ítem `decision_rule`. La causa de que shipping-cost y loan-eligibility nunca lo dispararan: no tienen «si … y …» ni palabras de regla; son reglas por valor. Tres límites con el **mismo** resultado (validaciones independientes) no la disparan. **Con condiciones unidas se pide una reparación; con un conjunto de reglas por valor NO** (ronda 3: la reparación se ignoró 5 de 5), solo queda anotado en `failedChecks` (resultado `partial`, sin llamada extra) | `missing_signal_decision` |
+| Estados con ciclo de vida: una palabra de estado por definición («status», «estado»…) o **tres** palabras de estado que no sean tiempo ni expiración (se excluyen «after», «tras», «once», «expira»…) | al menos un ítem `transition`. Un plazo que vence es un límite, no un ciclo de vida | `missing_signal_transition` |
+
+El mensaje de cada comprobación lista hasta cuatro **palabras de evidencia** («"0.00", "greater than"…»), pasa por la misma **única** reparación dirigida (los ítems que existen se conservan) y, si no se arregla, queda `partial` con el código en `failedChecks`. Para `transition` se pide más evidencia que para elegir el módulo, porque dos palabras cotidianas («approved», «available») aparecen en historias sin modelo de estados y exigirlas obligaría a inventar. Hay pruebas sobre las 16 historias reales: la señal de decisión dispara en shipping-cost, loan-eligibility, discount-rules y sms-notification, y no en search-filter, weekly-report, no-criteria ni las demás.
+
+**El conjunto mínimo suficiente (ronda 2) y por qué ya no se le pide al modelo (ronda 3).** La corrida real v2 subió la cobertura (63 % → 96 %) pero generó de más: login-ambiguous pasó de 1 caso a 11-12, loan-eligibility de 8 a 16-23, y el modelo llenaba el techo. La ronda 2 le pidió además al modelo, en el prompt, el «conjunto mínimo» («stop as soon as…», «no escribas ítems para un criterio que hallazgos marcan contradictorio»): **la ronda 3 perdió cobertura (96 % → 58 %)** porque el modelo movió criterios testables a brechas («conflicts with AC-2, no human answer resolves it») y omitió ítems, y no obedeció la reparación. **Principio vigente: el prompt nunca pide menos ítems ni licencia omitir un criterio; la minimalidad se aplica en el código** (la poda de abajo) y con el techo. Hay una prueba que impide que esas frases vuelvan al prompt. La poda quita por sí misma, de forma conservadora, lo que el propio análisis ya demuestra redundante (ISTQB CTFL 4.2: los valores límite de una variable ordenada ya tocan sus clases) y lo anota en `meta.coverage.pruned` (nunca en silencio):
+
+| Se quita | Cuándo (determinista) |
+| --- | --- |
+| `partition_subsumed_by_boundary` | una partición que comparte un **número** con un par de fronteras del mismo criterio (o, si ninguno nombra números, que cita los mismos criterios). Una partición de clase no ordenada («tipo ejecutable») no comparte número y se queda |
+| `lone_transition_restates_threshold` | una transición sin otra que comparta criterio, sobre criterios que ya tienen un par de fronteras («expira a los 30 minutos»). No se quita si la historia es un ciclo de vida (señal de estado exigible) |
+| `gap_criterion` | un ítem cuyos únicos criterios el propio análisis declaró brecha (un criterio con un valor concreto no se da por no testable: sus ítems se quedan) |
+
+El flujo principal nunca se quita. La poda **sí funciona y está cableada** (en los registros v3 no actuó porque el prompt ya había hecho que el modelo no escribiera particiones ni transiciones, a costa de omitir criterios: los ítems guardados del v3 son idempotentes, la poda quita 0; sobre los del v2 quita 92: 83 particiones y 9 transiciones). Lo que **no** es determinista y no se pide en el prompt: un ítem cuya única diferencia es el dato dentro de una clase ya cubierta, y cubrir una condición con dos técnicas cuando no comparten número ni criterio.
+
+**El techo.** `3 × criterios + 4` (`4 × criterios + 4` con una tabla de decisión), «un techo, no una meta»; N = número de criterios de aceptación. Calibrado con la línea base de una llamada (casos por criterio: discount 16/4, transfer 15-16/4, loan 8/5, shipping 5/4) y ajustado con la corrida real v4: transfer-clear produjo 16 casos legítimos y el techo de `3N+2` (14) la marcó `partial` por `too_many_items`, cuando su línea base daba 15-16.
+
+| Historia | N | Línea base (máx.) | `4N+3` (ronda 1) | `3N+2` / `4N+2` (rondas 2-3) | **Techo nuevo** | Ítems v4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| discount-rules (tabla de decisión) | 4 | 16 | 19 | 18 | **20** | 18 |
+| loan-eligibility (tabla de decisión) | 5 | 8 | 23 | 22 | **24** | 18-21 |
+| shipping-cost (tabla de decisión) | 4 | 5 | 19 | 18 | **20** | 11 |
+| sms-notification (señal de decisión) | 3 | 6 | 15 | 14 | **16** | – |
+| transfer-clear | 4 | 16 | 19 | 14 | **16** | 13-16 |
+| login-ambiguous, admin-deactivate, seat-booking | 4 | 1 / 5 / 4 | 19 | 14 | **16** | 6-7 / 5-6 / – |
+| age-verification, file-upload, injection-attempt, search-filter | 3 | 5 / 7 / 3 / 1 | 15 | 11 | **13** | – / 6-10 / 4 / – |
+
+Ningún ítem de la corrida v4 supera su techo nuevo (el más justo es transfer-clear con 16 de 16, y discount-rules con 18 de 20). No se afinó más. Un conjunto por encima del techo sigue siendo `partial` con `too_many_items` (no reparable).
+
+**Política de brechas y reparación mecánica.** Una brecha es solo para un criterio **sin resultado observable** («rápido», «nunca»). Lo que la historia deja abierto, **y los conflictos entre criterios**, se registran en `assumptions` y el ítem se escribe igual (regla 4 y 7 del prompt; la 7 dice «nunca saltes un criterio ni lo muevas a brechas para acortar la lista»). Comprobación determinista: un criterio con brecha, sin ítem, y cuyo **propio texto** trae una señal **o un número** (loan AC-3, «700 or more», no tiene palabra de límite y antes ni se marcaba) es testable. Su reparación ya no dice «agrega ítems o declara una brecha» (se ignoró en 16 de 18 reparaciones reales) sino que es **mecánica**: nombra cada criterio por id y tal como está escrito, pide «exactamente UN ítem nuevo, `kind` acceptance, con `sourceRefs [AC-n]`, y la duda o el conflicto en `assumptions`», y prohíbe devolver la brecha. Además **el código retira la brecha de todo criterio que la reparación ya cubrió con un ítem**, la repita o no el modelo. Si el modelo no obedece, el criterio sigue como brecha, el resultado es `partial` con `criterion_declared_gap_but_testable` en `failedChecks` (nunca descubierto en silencio) y no hay una segunda llamada.
+
+**¿Sirve la reparación dirigida? (evidencia v2 + v3, 18 reparaciones).** Solo **2 de 18** terminaron `complete` (11 %): 1 de 4 en el v2 y 1 de 14 en el v3. Lo que persistió tras reparar: `criterion_declared_gap_but_testable` 11 veces, `missing_signal_decision` 5, `criterion_uncovered` 3, `technique_minimum` 3, `missing_signal_boundary` 1. No se puede atribuir por código a las 2 que funcionaron (`failedChecks` solo guarda lo que quedó). Por eso: la decisión por reglas por valor **dejó de pedir reparación**, y las que se mantienen (criterios sin ítem o con brecha testable, fronteras, transiciones exigibles) usan el texto mecánico de arriba. Lo que ya no se puede estimar sin modelo es cuántas obedecerá ahora.
+
+**Orden estable.** Los ítems se ordenan por fuente, tipo, límite (`group`) y descripción antes de numerarse, así que los mismos ítems en otro orden dan los mismos ids.
+
+Si falla algo que el modelo puede arreglar, hace **UNA reparación dirigida por etapa**: una llamada extra que lista **solo** las comprobaciones fallidas y pide **solo lo que falta** (los ítems o casos que ya existen no se repiten; la numeración final sigue el orden canónico). Lo que el código arregla solo, sin preguntar (un id duplicado, un segundo `main_flow`, un caso huérfano o repetido), no gasta una llamada. Si tras la reparación sigue fallando, la respuesta es `completed` con `meta.coverage.status: "partial"` y `failedChecks` con cada comprobación: **nunca en silencio y nunca lanza**. Un criterio que ningún caso alcanza se declara como brecha, para que la respuesta no afirme cobertura que no tiene. Si una etapa falla tras su reparación normal, devuelve la envoltura `failed` habitual, y su mensaje nombra la etapa («stage 1» o «stage 2»), también cuando el fallo es de ICA. El contrato 0.6.0 (aditivo) añade `coverageItems`, `coverageItemId`, `riskLevel` y, en `meta`, `knowledgeVersion`, `knowledgeModules`, `coverageItems`, `coverage {items, covered, mainFlowCovered, status, failedChecks, pruned}`, `sampling`, `repairs` y `retries`.
+
+**`meta.repairs` y `repairRate`.** `meta.attempts` cuenta las llamadas (las dos etapas son 2); `meta.repairs` cuenta **solo** las que arreglaron una respuesta: la reparación de una respuesta inválida y cada reparación dirigida (también si su llamada falló). `npm run score` mide `repairRate` con `repairs`; sin el campo, en los modos viejos cada intento después del primero es una reparación, como siempre. Un archivo de dos etapas anterior al campo se **deriva** como `attempts − 2` y el informe lo dice. Con la evaluación del 20/12: `repairRate` pasa de 100 % a 2 % solo por contar bien.
+
+**Costo de las señales y de la poda (replay sin modelo, ítems guardados).** Ítems (= casos) antes → después de la poda, con las comprobaciones vigentes (`R` = aún se pediría una reparación; `w` = queda una advertencia sin llamada):
+
+| Historia | v2 (3 corridas) | v3 (3 corridas) |
+| --- | --- | --- |
+| admin-deactivate | 6/5/6 → igual | 4/5/5 → igual |
+| discount-rules | 19/19/19 → 11/11/12 | 18/9/18 → igual (`R` en la de 9) |
+| file-upload | 8/12/8 → 6/10/6 | 6/8/6 → igual (`R` en 2) |
+| injection-attempt | 8/7/7 → 5/4/4 | 4/4/4 → igual |
+| loan-eligibility | 16/22/23 → 9/13/16 (`w` en 2) | 7/8/7 → igual (`R` en 3) |
+| login-ambiguous | 12/12/11 → 6/8/6 | 5/3/3 → igual (`R` en 2) |
+| shipping-cost | 10/11/11 → 6/7/7 (`w` en 3) | 2/4/4 → igual (`R` en 3) |
+| transfer-clear | 17/18 → 15/16 (`w` por `too_many_items`) | 12/13/9 → igual |
+
+Sobre los ítems con forma de v2 (el mejor proxy del prompt revertido) **no se pediría ninguna reparación**: las advertencias (`w`, 7 de 23: shipping y loan por reglas por valor, transfer por el techo) no cuestan llamada pero dejan el resultado `partial`. Sobre los ítems con forma de v3 (con las omisiones del modelo) se pedirían **12 de 23**, casi todas `criterion_declared_gap_but_testable` (11): es la conducta que el prompt revertido debe evitar. El `repairRate` real está entre 0 % y 52 % y hay que medirlo con una corrida real, igual que cobertura, tokens y latencia. Los tokens de etapa 1 + etapa 2 siguen entre 14k y 28k por corrida (una reparación agrega una llamada).
+
+**ICA «Security scan failed» (reintento).** `HTTP 400: Security scan failed - configuration error` apareció una vez en cada una de las tres evaluaciones reales (file-upload, transfer-clear; también con el prompt de una llamada, a 1,7 s): es el escáner de ICA, intermitente, y no es nuestro (no nombra la temperatura, así que no entra en el reintento sin ella). El cliente compartido (`IcaClient.chat`, el que usan todas las operaciones) repite la llamada **UNA vez tras ≈ 1,5 s** y **solo** para ese mensaje exacto; cualquier otro 400 u otro estado no se reintenta, una segunda negativa se informa tal cual, y cancelar interrumpe la espera. Se cuenta con honestidad: `meta.retries` (aditivo) suma las llamadas HTTP repetidas; no son intentos ni reparaciones, y la llamada rechazada no generó nada, así que `usage` es el de la que respondió. Desde ahora el mensaje de un fallo de ICA dentro de una etapa dice cuál fue.
+
+### Muestreo (K-08)
+
+Las dos etapas piden `temperature: 0.2` (constante; `QA_AGENT_TEMPERATURE=off` la apaga y un número de 0 a 2 la cambia). Si ICA responde 400 o 422 y su detalle nombra la temperatura, la llamada se repite **una vez** sin ella, `meta.sampling.temperatureRejected` queda en `true` y el proceso recuerda que ese modelo la rechaza (las llamadas siguientes ni la envían). **Resultado real (terra, 20/12): ICA la rechaza en todas las corridas**, así que no hay control de muestreo: la estabilidad no puede apoyarse en la temperatura y la dan los validadores, el orden canónico y la reparación dirigida. El reintento sigue ahí por si otro modelo la acepta.
+
+### Comparar antes y después: `--mode cases` (K-13, AC-K8)
+
+```bash
+cd agent
+export ICA_API_KEY=...
+npm run evaluate -- --mode cases --runs 3 --concurrency 3                        # el agente nuevo (dos etapas)
+npm run evaluate -- --mode cases --runs 3 --concurrency 3 --cases-pipeline single   # la llamada única de antes, en el mismo código
+npm run score -- evaluations/<archivo>.json
+```
+
+Por cada historia hace un análisis y después los casos con una **clausura neutra** (como `npm run converge`: cada pregunta con la misma respuesta fija, supuestos confirmados, nada abierto). El archivo guarda, por corrida, la respuesta de los casos y la del análisis, y `npm run score` califica la revisión (defectos, bloqueantes, veredicto) con el análisis y los casos (técnicas, cobertura, brechas, tope) con la respuesta de los casos, con las claves de `golden/` de siempre. **Antes de integrar** corre las dos líneas (una con `--cases-pipeline single`, otra con el valor por defecto) y guarda ambos archivos; el modo por defecto (`full`) no cambia. Este paquete no trae herramientas de informe ni de comparación nuevas: se comparan las dos salidas de `score`.
+
+### Costo
+
+Medido con el paquete real de 11 módulos (≈ 5.080 tokens en total) y una historia de 5 criterios (`loan-eligibility`, 11 ítems), con ≈ 4 caracteres por token: la llamada única de antes enviaba ≈ **1.700 tokens** de entrada; las dos etapas envían ≈ **8.700** (etapa 1 ≈ 4.800 con ≈ 3.200 de conocimiento; etapa 2 ≈ 3.900 con ≈ 1.300), es decir **≈ +7.000 tokens de entrada por solicitud de casos (≈ 5 veces)**, más las llamadas de reparación si hacen falta (cada una reenvía la conversación de su etapa). La salida cambia poco por caso, pero ahora hay un ítem por caso, así que el número de casos es el de ítems (la historia de ejemplo da ≈ 11 casos). El prompt del análisis (`analysis`) sube ≈ 900 tokens con los dos módulos de K-09. Todo está por debajo del presupuesto de 6.000 tokens por llamada. Son estimaciones por longitud, no tokens facturados: el costo real se mide con `meta.usage` de la primera ejecución con ICA, que suma todas las llamadas.
+
 ## El contrato
 
-Fuente de verdad: [`src/contract/schemas.ts`](./src/contract/schemas.ts) (y `chain.ts`, `closure.ts`, `rounds.ts`, `execution.ts`, `run.ts`). Versión **0.5.0**: reemplaza las operaciones de ejecución web de la 0.4.0 (`planExecution`, `healStep`) por el bucle adaptativo (`decideNextAction`) y cambia las formas de la ejecución (traza en lugar de pasos y reparaciones); esas formas son internas de este repositorio. Las operaciones de revisión no cambiaron: toda solicitud, ejemplo y respuesta de la 0.2.0, la 0.3.0 y la 0.4.0 sigue validando (también los archivos de casos exportados con esas versiones).
+Fuente de verdad: [`src/contract/schemas.ts`](./src/contract/schemas.ts) (y `chain.ts`, `closure.ts`, `rounds.ts`, `execution.ts`, `run.ts`). Versión **0.6.0** (aditiva: ítems de cobertura, `coverageItemId`, `riskLevel` y los campos de `meta` del diseño en dos etapas; la 0.5.0 sigue siendo aceptada). La 0.5.0 reemplazó las operaciones de ejecución web de la 0.4.0 (`planExecution`, `healStep`) por el bucle adaptativo (`decideNextAction`) y cambia las formas de la ejecución (traza en lugar de pasos y reparaciones); esas formas son internas de este repositorio. Las operaciones de revisión no cambiaron: toda solicitud, ejemplo y respuesta de la 0.2.0, la 0.3.0 y la 0.4.0 sigue validando (también los archivos de casos exportados con esas versiones).
 
 | Tipo | Para qué |
 | --- | --- |
@@ -216,16 +338,17 @@ Las pruebas (`test/execution-*.test.ts`) usan un `BrowserDriver` y un cliente IC
 
 `evaluateGate` ([`src/gate`](./src/gate/index.ts)) se ejecuta antes de enviar nada a ICA. Una solicitud bloqueada devuelve una respuesta `blocked` con la validación necesaria; no se envía nada.
 
+**Decisión de producto: se quitó la restricción de credenciales** (eliminada por decisión de producto: los datos son siempre datos de prueba). Ningún texto que llega al agente se escanea en busca de contraseñas, claves o tokens, en ninguna operación (revisión, mejora, verificación, casos, `decideNextAction`). El valor `credentials_detected` se **conserva** en el enum de `BlockedResponse` del contrato solo para que respuestas o archivos antiguos sigan validando, pero el agente **nunca lo emite**. Lo que no cambió: los **datos de prueba de una ejecución** (`{{nombre}}`) nunca van al modelo, a los registros ni a los informes, y `decideNextAction` sigue rechazando que el modelo proponga un valor secreto literal en un paso (`containsCredential`, en [`src/gate/credentials.ts`](./src/gate/credentials.ts)): el paso debe usar un marcador `{{nombre}}`.
+
 | Motivo | Cuándo |
 | --- | --- |
-| `credentials_detected` | Un campo parece contener una clave, token, contraseña o clave privada. La respuesta nombra el campo, nunca el valor. |
 | `model_not_permitted` | El modelo realmente usado está restringido por ICA (`rits/*`) o no está en la lista aprobada para datos autorizados. |
 | `authorization_missing` | Se envían datos autorizados pero ningún modelo está aprobado para ellos en este entorno. |
 
 Límites conocidos:
 
 - No puede verificar un `authorizationRef`; hace cumplir la declaración más la configuración de modelos aprobados. La autorización real la dan el dueño de la información y Seguridad/TI.
-- La detección de credenciales es heurística: bloquea formas reconocibles de claves y asignaciones con un valor que parece secreto, y acepta texto normal como "Contraseña: mínimo 8 caracteres". Puede perder secretos poco comunes, así que revisa las entradas antes de enviarlas.
+- Como el texto no se filtra, no envíe secretos reales: la aplicación asume que todo lo que se escribe es dato de prueba.
 
 ## Configuración
 
@@ -263,7 +386,7 @@ npm test
 npm run typecheck
 npm run ica:smoke                     # un prompt sintético por la puerta y el cliente de ICA
 npm run review -- <solicitud.json> [--md]
-npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <a,b>]   # todos los ejemplos; guarda en evaluations/
+npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <a,b>] [--mode full|cases] [--cases-pipeline two_stage|single]   # todos los ejemplos; guarda en evaluations/
 npm run score -- <evaluations/archivo.json>      # recall, veredictos y cobertura contra golden/, con umbrales provisionales
 npm run converge -- [--stories <a,b>] [--max-rounds <n>] [--model <id>] [--concurrency <n>]
 ```
@@ -278,14 +401,16 @@ agent/
     index.ts          entrada de la biblioteca
     config.ts         variables de entorno
     contract/         esquemas, cierre, rondas, pasos y resultados de ejecución (sin APIs de Node: la web los importa)
-    gate/             puerta de autorización y detección de credenciales
+    gate/             puerta de modelo y autorización (sin escaneo de texto) y el chequeo de valores secretos en pasos propuestos
     ica/              cliente de ICA y sus errores
     review/           prompts, validación y ejecución de la revisión
     chain/            mejorar y verificar, y la guarda anti-invención
+    knowledge/        el paquete de conocimiento ISTQB (modules/) y el router
+    design/           diseño de casos en dos etapas: prompts, validadores, reparación dirigida y muestreo
     execution/        decidir la acción siguiente, observación, bucle del caso, explorar, exportar el spec y el puerto BrowserDriver (sin navegador)
     evaluation/       resumen, puntuación y bucle de convergencia
     cli/              review, evaluate, score, converge, ica-smoke
-  examples/           16 historias sintéticas
+  examples/           15 historias sintéticas
   golden/             claves de respuestas y umbrales
   test/               pruebas con clientes de ICA simulados
 ```

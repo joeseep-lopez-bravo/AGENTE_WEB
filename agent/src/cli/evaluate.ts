@@ -1,12 +1,16 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ConfigError, loadConfig } from "../config.js";
-import { summarizeByExample, summarizeRun, type RunSummary } from "../evaluation/index.js";
+import { ReviewRequestSchema } from "../contract/index.js";
+import { runCasesEvaluation, summarizeByExample, summarizeRun, type RunSummary } from "../evaluation/index.js";
 import { IcaClient } from "../ica/index.js";
 import { reviewStory } from "../review/index.js";
 
 const USAGE =
-  "Usage: npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <name,name>] [--examples <dir>] [--verbose]";
+  "Usage: npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <name,name>] [--examples <dir>] [--mode full|cases] [--cases-pipeline two_stage|single] [--verbose]\n" +
+  "  --mode cases  For each story: an analysis, then the cases of the story closed with a neutral closure (K-13).\n" +
+  "                Score it with the same command: npm run score -- <file>.\n" +
+  "  --cases-pipeline  In --mode cases: two_stage (default, the test analysis and the test design) or single (the original one-call prompt), to compare before and after.";
 
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -30,6 +34,13 @@ async function main(): Promise<void> {
   }
   const dir = option(args, "--examples") ?? "examples";
   const only = option(args, "--only")?.split(",").map((name) => name.trim());
+  const evaluationMode = option(args, "--mode") ?? "full";
+  const casesPipeline = option(args, "--cases-pipeline") ?? "two_stage";
+  if (!["full", "cases"].includes(evaluationMode) || !["two_stage", "single"].includes(casesPipeline)) {
+    console.error(USAGE);
+    process.exitCode = 1;
+    return;
+  }
 
   const files = (await readdir(dir))
     .filter((file) => file.endsWith(".json"))
@@ -69,16 +80,34 @@ async function main(): Promise<void> {
       const { example, input, run } = jobs[index]!;
       const startedAt = Date.now();
       const rejections: Array<{ errors: string[]; finishReason: string | undefined; content: string }> = [];
-      const response = await reviewStory(input, {
+      const deps = {
         client,
         model,
         authorizedModels: config.authorizedModels,
         maxTokens: config.maxTokens,
         runTag: String(run),
-        onRejected: ({ errors, finishReason, content }) =>
+        casesPipeline: casesPipeline as "two_stage" | "single",
+        onRejected: ({ errors, finishReason, content }: { errors: readonly string[]; finishReason: string | undefined; content: string }) =>
           rejections.push({ errors: [...errors], finishReason, content }),
-      });
-      const summary = summarizeRun(example, response, Date.now() - startedAt);
+      };
+
+      let summary: RunSummary;
+      let record: unknown;
+      if (evaluationMode === "cases") {
+        const parsed = ReviewRequestSchema.safeParse(input);
+        if (!parsed.success) {
+          console.error(`${example} is not a valid review request: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+          process.exitCode = 1;
+          return;
+        }
+        const evaluated = await runCasesEvaluation(example, parsed.data, (request) => reviewStory(request, deps));
+        summary = evaluated.summary;
+        record = { summary, rejections, analysis: evaluated.analysis, response: evaluated.response };
+      } else {
+        const response = await reviewStory(input, deps);
+        summary = summarizeRun(example, response, Date.now() - startedAt);
+        record = { summary, rejections, response };
+      }
       finished += 1;
       console.error(`[${finished}/${jobs.length}] ${example} run ${run}: ${summary.status} in ${summary.latencyMs} ms`);
       for (const rejection of rejections) {
@@ -86,7 +115,7 @@ async function main(): Promise<void> {
           `    reply rejected (finish_reason: ${rejection.finishReason ?? "unknown"}, ${rejection.content.length} chars): ${rejection.errors.join(" | ")}`,
         );
       }
-      results[index] = { summary, record: { summary, rejections, response } };
+      results[index] = { summary, record };
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
@@ -109,7 +138,7 @@ async function main(): Promise<void> {
   await mkdir("evaluations", { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const outFile = path.join("evaluations", `${model.replace(/[^A-Za-z0-9._-]/g, "_")}-${stamp}.json`);
-  await writeFile(outFile, JSON.stringify({ model, runs, summaries, records }, null, 2));
+  await writeFile(outFile, JSON.stringify({ model, runs, mode: evaluationMode, ...(evaluationMode === "cases" ? { casesPipeline } : {}), summaries, records }, null, 2));
   console.log(`Full responses saved to ${outFile}`);
   console.log(`Score them against the answer key: npm run score -- ${outFile}`);
 }

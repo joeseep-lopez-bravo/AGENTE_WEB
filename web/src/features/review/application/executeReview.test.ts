@@ -21,12 +21,12 @@ describe("executeReview (W-15)", () => {
   });
 
   it("passes a valid blocked response through without results", async () => {
-    const outcome = await executeReview(serviceReturning(RESPONSE_FIXTURES.blockedCredentials), request, {
+    const outcome = await executeReview(serviceReturning(RESPONSE_FIXTURES.blockedAuthorization), request, {
       signal: new AbortController().signal,
     });
     expect(outcome.status).toBe("blocked");
     if (outcome.status === "blocked") {
-      expect(outcome.reason).toBe("credentials_detected");
+      expect(outcome.reason).toBe("authorization_missing");
       expect(outcome.requiredValidation.length).toBeGreaterThan(0);
     }
   });

@@ -13,7 +13,7 @@ describe("package entry point", () => {
   });
 
   it("exports the contract: version, schemas and error codes", () => {
-    expect(entryPoint.CONTRACT_VERSION).toBe("0.5.0");
+    expect(entryPoint.CONTRACT_VERSION).toBe("0.6.0");
     expect(entryPoint.ReviewRequestSchema.safeParse).toBeTypeOf("function");
     expect(entryPoint.ReviewResponseSchema.safeParse).toBeTypeOf("function");
     expect(entryPoint.ERROR_CODES).toContain("input_invalid");

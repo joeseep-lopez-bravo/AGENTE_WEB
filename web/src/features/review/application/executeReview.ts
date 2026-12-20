@@ -22,6 +22,7 @@ export interface FailureInfo {
   readonly retryable: boolean;
 }
 
+/** `credentials_detected` is no longer emitted (product decision: test data only); it stays so older servers still parse. */
 export type BlockedReason = "authorization_missing" | "credentials_detected" | "model_not_permitted";
 
 /**

@@ -1,6 +1,5 @@
 import type { DataAuthorization, ReviewRequest, ReviewResponse } from "../contract/index.js";
 import { CONTRACT_VERSION } from "../contract/index.js";
-import { findCredentialFields, findCredentialFieldsIn, type TextField } from "./credentials.js";
 
 export type BlockedResponse = Extract<ReviewResponse, { status: "blocked" }>;
 
@@ -30,44 +29,24 @@ function blocked(reason: BlockedResponse["reason"], requiredValidation: string[]
 }
 
 /**
- * Decides whether a request may be sent to ICA. Nothing leaves the agent unless this returns allowed.
- * `extraFields` carries the human text of the chain operations (answers, comments, the improved story),
- * scanned with the same credential patterns as the request itself.
+ * Decides whether a request may be sent to ICA: the model must be allowed, and data classified as authorized needs an
+ * approved model. The text of the request is NOT inspected: the application works with test data, so passwords, keys and
+ * tokens in a story, an answer or a context go to the model as written (product decision; the former credential scan was
+ * removed). The `credentials_detected` reason stays in the contract so older clients keep parsing, but it is never emitted.
  */
-export function evaluateGate(
-  request: ReviewRequest,
-  model: string,
-  policy: GatePolicy,
-  extraFields: readonly TextField[] = [],
-): GateResult {
-  const credentialFields = [...findCredentialFields(request), ...findCredentialFieldsIn(extraFields)];
-  return decide(credentialFields, request.dataAuthorization, model, policy);
+export function evaluateGate(request: ReviewRequest, model: string, policy: GatePolicy): GateResult {
+  return decide(request.dataAuthorization, model, policy);
 }
 
 /**
- * The same decision for the execution operations, which carry no story: the human text of the case (and the
- * data authorization of the story it comes from) takes the place of the request fields.
+ * The same decision for the execution operations, which carry no story: the data authorization of the story the case
+ * comes from takes the place of the request.
  */
-export function evaluateExecutionGate(
-  input: { dataAuthorization: DataAuthorization; fields: readonly TextField[] },
-  model: string,
-  policy: GatePolicy,
-): GateResult {
-  return decide(findCredentialFieldsIn(input.fields), input.dataAuthorization, model, policy);
+export function evaluateExecutionGate(input: { dataAuthorization: DataAuthorization }, model: string, policy: GatePolicy): GateResult {
+  return decide(input.dataAuthorization, model, policy);
 }
 
-function decide(
-  credentialFields: readonly string[],
-  dataAuthorization: DataAuthorization,
-  model: string,
-  policy: GatePolicy,
-): GateResult {
-  if (credentialFields.length > 0) {
-    return blocked("credentials_detected", [
-      `Possible credentials were found in: ${credentialFields.join(", ")}. Remove them and resubmit.`,
-    ]);
-  }
-
+function decide(dataAuthorization: DataAuthorization, model: string, policy: GatePolicy): GateResult {
   if (isRestrictedModel(model)) {
     return blocked("model_not_permitted", [
       `Model ${model} is restricted by ICA (exploratory use only or not approved for client data). Choose another model.`,

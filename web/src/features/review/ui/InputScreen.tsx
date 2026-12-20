@@ -209,7 +209,7 @@ export function InputScreen({
         <div className="notice governance-seal" role="note" data-test-id="data-notice">
           <ShieldCheck size={19} aria-hidden="true" />
           <div>
-            <strong>Solo datos sintéticos.</strong> No ingrese credenciales, datos de clientes ni datos personales. Esta
+            <strong>Solo datos sintéticos.</strong> No ingrese datos de clientes ni datos personales. Esta
             versión no admite datos reales ni autorizados.
           </div>
         </div>

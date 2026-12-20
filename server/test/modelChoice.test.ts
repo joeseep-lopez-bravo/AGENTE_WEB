@@ -151,7 +151,7 @@ describe.each(routes)("POST $url: model that is not selectable (M-05, AC-M2)", (
     expect(reply.statusCode).toBe(400);
     expect(JSON.parse(reply.body)).toEqual({
       status: "failed",
-      contractVersion: "0.5.0",
+      contractVersion: "0.6.0",
       error: {
         code: "input_invalid",
         message: `El modelo «other_model» no está disponible. Modelos permitidos: ${ALLOWED_LIST}.`,

@@ -43,7 +43,8 @@ describe("input screen (W-01..W-05)", () => {
     renderApp();
     const notice = screen.getByTestId("data-notice");
     expect(notice).toHaveTextContent(/sintéticos/i);
-    expect(notice).toHaveTextContent(/credenciales/i);
+    // Product decision: credentials, keys and tokens are test data and are not restricted, so the notice does not mention them.
+    expect(notice).not.toHaveTextContent(/credenciales/i);
     expect(notice).toHaveTextContent(/datos de clientes/i);
     expect(screen.queryByText(/autorizad[oa]s? por/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -184,7 +185,7 @@ describe("input screen (W-01..W-05)", () => {
 
   it("the scenario selector changes the answer of the next review", async () => {
     const { user, advance } = renderApp();
-    await user.selectOptions(screen.getByTestId("scenario-selector"), "blocked-credentials");
+    await user.selectOptions(screen.getByTestId("scenario-selector"), "blocked-authorization");
     await openInputOptions(user);
     await user.click(screen.getByTestId("load-example-discount-rules"));
     await user.click(screen.getByTestId("submit-review"));

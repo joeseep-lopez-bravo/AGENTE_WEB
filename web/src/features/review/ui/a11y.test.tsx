@@ -135,7 +135,7 @@ describe("accessibility with axe (W-25)", () => {
   });
 
   it("blocked screen has no detectable violations", async () => {
-    const harness = renderApp({ scenario: "blocked-credentials" });
+    const harness = renderApp({ scenario: "blocked-authorization" });
     await runToResult(harness);
     expect(await axe(harness.container, AXE_OPTIONS)).toHaveNoViolations();
   });
@@ -250,7 +250,7 @@ describe("stable data-test-id on every interactive element (W-27)", () => {
     expect(elementsWithoutTestId()).toEqual([]);
     result.unmount();
 
-    for (const scenario of ["blocked-credentials", "failed-retryable", "failed-permanent"] as const) {
+    for (const scenario of ["blocked-authorization", "failed-retryable", "failed-permanent"] as const) {
       const harness = renderApp({ scenario });
       await runToResult(harness);
       expect(elementsWithoutTestId()).toEqual([]);

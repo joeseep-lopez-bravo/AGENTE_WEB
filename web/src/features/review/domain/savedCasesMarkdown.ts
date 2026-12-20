@@ -1,5 +1,5 @@
 import { TestCaseSchema, type TestCase } from "@contract";
-import { DECISION_LABEL, PRIORITY_LABEL, TECHNIQUE_LABEL, TEST_TYPE_LABEL } from "./labels";
+import { DECISION_LABEL, PRIORITY_LABEL, RISK_LABEL, TECHNIQUE_LABEL, TEST_TYPE_LABEL } from "./labels";
 import { EXECUTION_TEST_DATA_HEADING } from "./executionTestData";
 
 /**
@@ -101,6 +101,9 @@ interface RawBlock {
   technique: string;
   type: string;
   priority: string;
+  /** `- Elemento de cobertura:` and `- Riesgo:` of the two-stage design (K-11). Empty when the file has no such line. */
+  coverageItem: string;
+  risk: string;
   provisional: boolean;
   dependsOn: string;
   expected: string | null;
@@ -117,6 +120,8 @@ const newBlock = (id: string, title: string): RawBlock => ({
   technique: "",
   type: "",
   priority: "",
+  coverageItem: "",
+  risk: "",
   provisional: false,
   dependsOn: "",
   expected: null,
@@ -176,6 +181,12 @@ function applyLabelLine(block: RawBlock, line: string): ListKey | null {
       return null;
     case "prioridad":
       block.priority = value;
+      return null;
+    case "elemento de cobertura":
+      block.coverageItem = value;
+      return null;
+    case "riesgo":
+      block.risk = value;
       return null;
     case "resultado esperado":
       block.expected = value;
@@ -244,6 +255,9 @@ function toTestCase(block: RawBlock): TestCase | null {
         .map((id) => id.trim())
         .filter((id) => /^[QFA]-\d{3,}$/.test(id))
     : [];
+  // An unreadable or unknown value is ignored, never a reason to lose the case: the contract fields are optional.
+  const coverageItemId = /^CI-\d{3,}$/.test(unescapeMarkdown(block.coverageItem)) ? unescapeMarkdown(block.coverageItem) : null;
+  const riskLevel = reverseLookup(RISK_LABEL, block.risk);
   const candidate = {
     id: block.id,
     title: block.title,
@@ -260,6 +274,8 @@ function toTestCase(block: RawBlock): TestCase | null {
     assumptionIds: lists.assumptions.map((item) => item.split(":")[0]?.trim() ?? "").filter((id) => /^A-\d{3,}$/.test(id)),
     reviewStatus: "proposed",
     ...(dependsOn.length > 0 ? { provisional: true, dependsOn } : {}),
+    ...(coverageItemId === null ? {} : { coverageItemId }),
+    ...(riskLevel === null ? {} : { riskLevel }),
   };
   const parsed = TestCaseSchema.safeParse(candidate);
   return parsed.success ? parsed.data : null;

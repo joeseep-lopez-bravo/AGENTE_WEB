@@ -1,13 +1,11 @@
 import type { ReviewRequest } from "@contract";
 import {
   blockedAuthorizationResponse,
-  blockedCredentialsResponse,
   completedEsResponse,
   completedMinorOnlyResponse,
   completedMajorNoQuestionResponse,
   completedRichResponse,
   completedUnknownExpectedResponse,
-  credentialsInStoryRequest,
   failedPermanentResponse,
   failedRetryableResponse,
   invalidContractResponse,
@@ -110,12 +108,12 @@ export const SCENARIOS = [
   },
   {
     id: "chain-blocked-answer",
-    label: "Cadena: respuesta con credencial",
-    description: "Una respuesta contiene una credencial falsa: la mejora se bloquea antes de llamar al modelo.",
+    label: "Cadena: la mejora se bloquea",
+    description: "La mejora se bloquea antes de llamar al modelo (por ejemplo, por la autorización de los datos).",
     request: loginAmbiguous,
     expectation: "completed",
     behavior: { kind: "respond", body: completedEsResponse },
-    chain: { improve: { kind: "respond", body: blockedCredentialsResponse } },
+    chain: { improve: { kind: "respond", body: blockedAuthorizationResponse } },
   },
   {
     id: "not-testable",
@@ -124,14 +122,6 @@ export const SCENARIOS = [
     request: noCriteria,
     expectation: "completed",
     behavior: { kind: "respond", body: notTestableResponse },
-  },
-  {
-    id: "blocked-credentials",
-    label: "Bloqueada, credenciales",
-    description: "El agente detecta posibles credenciales y no envía nada al modelo.",
-    request: credentialsInStoryRequest,
-    expectation: "blocked",
-    behavior: { kind: "respond", body: blockedCredentialsResponse },
   },
   {
     id: "blocked-authorization",

@@ -1,4 +1,9 @@
-import type { ReviewRequest } from "../contract/index.js";
+/**
+ * What is left of the credential detector. It no longer gates anything the user writes (product decision: the application
+ * works with test data, so passwords, keys and tokens in a story, an answer or a context are allowed everywhere). It is used
+ * for ONE thing: the output check of the web execution, which refuses a step where the model types a literal that looks like
+ * a credential instead of the `{{name}}` placeholder of the test data (the values of the run's test data never reach the model).
+ */
 
 // Credentials with a recognizable shape.
 const STRUCTURED_PATTERNS: readonly RegExp[] = [
@@ -28,50 +33,4 @@ function looksLikeSecretValue(value: string): boolean {
 export function containsCredential(text: string): boolean {
   if (STRUCTURED_PATTERNS.some((pattern) => pattern.test(text))) return true;
   return [...text.matchAll(KEYWORD_ASSIGNMENT)].some((match) => looksLikeSecretValue(match[1] ?? ""));
-}
-
-export type TextField = readonly [name: string, value: string | undefined];
-
-/** Returns the names of the fields that look like they hold credentials, never their values. */
-export function findCredentialFieldsIn(fields: readonly TextField[]): string[] {
-  return fields.filter(([, value]) => value !== undefined && containsCredential(value)).map(([name]) => name);
-}
-
-/** Returns the names of the request fields that look like they hold credentials, never their values. */
-export function findCredentialFields(request: ReviewRequest): string[] {
-  const fields: TextField[] = [
-    ["title", request.title],
-    ["story", request.story],
-    ["context", request.context],
-    ...request.acceptanceCriteria.map(
-      (criterion): TextField => [`acceptanceCriteria[${criterion.id}]`, criterion.text],
-    ),
-    ...(request.casesInput === undefined ? [] : casesInputFields(request.casesInput)),
-    // Only an analysis sends them to the model; the other modes ignore the field.
-    ...(request.mode === "analysis"
-      ? (request.askedQuestions ?? []).map((text, index): TextField => [`askedQuestions[${index}]`, text])
-      : []),
-  ];
-  return findCredentialFieldsIn(fields);
-}
-
-/** Every human-written text of the cases input: answers and comments are untrusted like the story. */
-function casesInputFields(input: NonNullable<ReviewRequest["casesInput"]>): TextField[] {
-  return [
-    ...input.questions.flatMap((question): TextField[] => [
-      [`questions[${question.id}].text`, question.text],
-      [`questions[${question.id}].answer`, question.answer],
-      [`questions[${question.id}].comment`, question.comment],
-    ]),
-    ...input.assumptions.flatMap((assumption): TextField[] => [
-      [`assumptions[${assumption.id}].statement`, assumption.statement],
-      [`assumptions[${assumption.id}].comment`, assumption.comment],
-    ]),
-    ...input.findings.flatMap((finding): TextField[] => [
-      [`findings[${finding.id}].quote`, finding.quote],
-      [`findings[${finding.id}].explanation`, finding.explanation],
-      [`findings[${finding.id}].question`, finding.question],
-    ]),
-    ...input.openItems.map((item): TextField => [`openItems[${item.sourceId}]`, item.text]),
-  ];
 }

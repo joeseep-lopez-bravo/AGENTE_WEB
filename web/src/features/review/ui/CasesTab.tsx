@@ -4,6 +4,7 @@ import {
   buildAutomaticClosureNote,
   buildProgressLine,
   buildTabAvailability,
+  coverageMetaOf,
   effectiveTestCase,
   isClosureConfirmed,
   progressTarget,
@@ -169,6 +170,7 @@ export function CasesTab({ state, onClose, onProvisional, onGoToView, onGoToDepe
         assumptions={response.assumptions}
         review={review}
         response={response}
+        coverageItems={coverageMetaOf(response, chain.cases?.meta).coverageItems ?? []}
         onReview={onReview}
         onGoToDependency={onGoToDependency}
       />

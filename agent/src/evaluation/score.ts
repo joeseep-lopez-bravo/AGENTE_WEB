@@ -108,6 +108,25 @@ export function scoreRun(key: GoldenKey, response: ReviewResponse): RunScore {
   };
 }
 
+/**
+ * Scores an evaluation of the `cases` mode (`evaluate --mode cases`). The key grades two things that now come from two
+ * responses: the review (defects found, blockers, verdict) from the analysis, and the cases (techniques, coverage, gaps,
+ * case limit) from the cases response. A run counts as completed only when both steps completed.
+ */
+export function scoreCasesRun(key: GoldenKey, analysis: ReviewResponse, cases: ReviewResponse): RunScore {
+  const review = scoreRun(key, analysis);
+  if (key.expectedStatus === "blocked") return review;
+  const written = scoreRun(key, cases);
+  return {
+    ...review,
+    statusOk: review.statusOk && written.statusOk,
+    techniquesOk: written.techniquesOk,
+    coverageOk: written.coverageOk,
+    gapsOk: written.gapsOk,
+    caseLimitOk: written.caseLimitOk,
+  };
+}
+
 const rate = (values: ReadonlyArray<boolean | undefined>): number | undefined => {
   const applicable = values.filter((value): value is boolean => value !== undefined);
   return applicable.length === 0 ? undefined : applicable.filter(Boolean).length / applicable.length;
@@ -143,7 +162,7 @@ export function aggregateMeasures(runs: readonly ScoredRun[]): Measures {
     ["gapsOkRate", rate(content.map((run) => run.score.gapsOk))],
     ["blockersOkRate", rate(content.map((run) => run.score.blockersOk))],
     ["caseLimitOkRate", rate(content.map((run) => run.score.caseLimitOk))],
-    ["repairRate", rate(completedSummaries.map((summary) => summary.attempts > 1))],
+    ["repairRate", rate(completedSummaries.map((summary) => (summary.repairs ?? Math.max(0, summary.attempts - 1)) > 0))],
     ["p95LatencyMs", percentile(timed, 0.95)],
   ];
   return Object.fromEntries(entries.filter((entry): entry is [MeasureName, number] => entry[1] !== undefined));

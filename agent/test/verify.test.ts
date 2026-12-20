@@ -17,7 +17,7 @@ describe("verifyImprovement: happy path (CH-05, CH-08)", () => {
     const response = completed(await verifyImprovement(verifyInput, deps(client)));
 
     expect(VerifyResponseSchema.safeParse(response).success).toBe(true);
-    expect(response.contractVersion).toBe("0.5.0");
+    expect(response.contractVersion).toBe("0.6.0");
     expect(response.reviewStatus).toBe("proposed");
     expect(response.verdicts.map((verdict) => [verdict.findingId, verdict.status])).toEqual([
       ["F-001", "resolved"],
@@ -176,16 +176,16 @@ describe("verifyImprovement: contract validation triggers one repair, then fails
 describe("verifyImprovement: gate and framing (CH-07, CH-10)", () => {
   const secret = "sk-abcdef1234567890abcdef";
 
-  it("blocks without calling ICA when the improved story holds a credential", async () => {
+  it("sends an improved story that holds a credential to the model intact and verifies it normally", async () => {
     const input = {
       ...verifyInput,
       improved: { ...verifyInput.improved, story: `As a user I use ${secret} to sign in.` },
     };
     const { client, calls } = fakeClient([JSON.stringify(verifyOutput)]);
     const response = await verifyImprovement(input, deps(client));
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-    expect(JSON.stringify(response)).not.toContain(secret);
-    expect(calls).toHaveLength(0);
+    expect(response.status).toBe("completed");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.messages.map((message) => message.content).join("\n")).toContain(secret);
   });
 
   it("applies the model restrictions of the gate", async () => {

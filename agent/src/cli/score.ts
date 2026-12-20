@@ -6,7 +6,9 @@ import {
   ThresholdsSchema,
   aggregateMeasures,
   checkThresholds,
+  scoreCasesRun,
   scoreRun,
+  repairsOf,
   type GoldenKey,
   type RunScore,
   type RunSummary,
@@ -50,24 +52,39 @@ async function main(): Promise<void> {
   );
   const data = JSON.parse(await readFile(file, "utf8")) as {
     model: string;
-    records: Array<{ summary: RunSummary; response: unknown }>;
+    mode?: string;
+    records: Array<{ summary: RunSummary; response: unknown; analysis?: unknown }>;
   };
 
   const scored: ScoredRun[] = [];
   const unkeyed = new Set<string>();
-  for (const { summary, response } of data.records) {
-    const key = keys.get(summary.example);
+  let derivedRepairs = 0;
+  for (const { summary: recorded, response, analysis } of data.records) {
+    const key = keys.get(recorded.example);
     if (key === undefined) {
-      unkeyed.add(summary.example);
+      unkeyed.add(recorded.example);
       continue;
     }
-    scored.push({ summary, score: scoreRun(key, ReviewResponseSchema.parse(response)) });
+    const parsedResponse = ReviewResponseSchema.parse(response);
+    // A record made before `repairs` existed gets it derived, so a two-stage run does not count its second stage as a repair.
+    let summary = recorded;
+    if (recorded.status === "completed" && recorded.repairs === undefined) {
+      const { repairs, derived } = repairsOf(recorded, parsedResponse);
+      if (derived) derivedRepairs += 1;
+      summary = { ...recorded, repairs };
+    }
+    // A record of `evaluate --mode cases` carries the analysis next to the cases response.
+    const score =
+      analysis === undefined
+        ? scoreRun(key, parsedResponse)
+        : scoreCasesRun(key, ReviewResponseSchema.parse(analysis), parsedResponse);
+    scored.push({ summary, score });
   }
 
   const byExample = new Map<string, RunScore[]>();
   for (const { score } of scored) byExample.set(score.example, [...(byExample.get(score.example) ?? []), score]);
 
-  console.log(`\nModel: ${data.model}. Runs scored: ${scored.length}.\n`);
+  console.log(`\nModel: ${data.model}${data.mode === "cases" ? " (mode cases: analysis, then closed cases)" : ""}. Runs scored: ${scored.length}.\n`);
   console.table(
     [...byExample].map(([example, scores]) => {
       const missed = new Map<string, number>();
@@ -110,6 +127,12 @@ async function main(): Promise<void> {
   );
 
   if (unkeyed.size > 0) console.log(`No answer key for: ${[...unkeyed].join(", ")} (skipped).`);
+  if (derivedRepairs > 0) {
+    console.log(
+      `repairRate: ${derivedRepairs} record(s) of the two-stage design predate the "repairs" field, so their repairs are derived as attempts - 2 ` +
+        "(each stage is one call, not a repair). New runs record it exactly.",
+    );
+  }
   console.log(
     "Thresholds are provisional. Not measured here, needs a QA professional: precision of the findings, " +
       "correctness of the expected results, and usefulness of the cases. Unmatched findings are candidates " +

@@ -23,6 +23,11 @@ export interface IcaChatResult {
   model: string | undefined;
   finishReason: string | undefined;
   usage: { promptTokens: number; completionTokens: number; totalTokens: number } | undefined;
+  /**
+   * HTTP calls repeated because ICA's security scan refused the first one (see `SCAN_REFUSAL`). Absent when there was no
+   * retry. A refused call carries no usage, so the tokens of `usage` are those of the call that answered.
+   */
+  retries?: number;
 }
 
 export interface IcaClientOptions {
@@ -30,6 +35,8 @@ export interface IcaClientOptions {
   baseUrl: string;
   namespace?: IcaNamespace;
   timeoutMs?: number;
+  /** Wait before the single retry of a scan refusal. Defaults to 1500 ms; tests pass 0. */
+  scanRetryDelayMs?: number;
   allowCustomHost?: boolean;
   fetch?: typeof fetch;
 }
@@ -55,12 +62,42 @@ const ChatEnvelopeSchema = z.object({
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_DETAIL_LENGTH = 200;
+const DEFAULT_SCAN_RETRY_DELAY_MS = 1500;
 export const CANCELLED_MESSAGE = "The review was cancelled by the caller.";
+
+/**
+ * ICA's gateway sometimes refuses a valid call with `HTTP 400: Security scan failed - configuration error`. It is
+ * transient (the same request passes on the next run) and not about our request, so the client repeats the call ONCE.
+ * Only this exact message: any other 400 is a real bad request and is never retried here.
+ */
+const SCAN_REFUSAL = "Security scan failed";
+
+const isScanRefusal = (error: unknown): boolean =>
+  error instanceof IcaError && error.status === 400 && error.message.includes(SCAN_REFUSAL);
+
+/** Waits, and stops early when the caller cancels: a cancelled review must not sit out the delay. */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const cancelled = () => reject(new IcaError("internal_error", CANCELLED_MESSAGE, false));
+    if (signal?.aborted) return cancelled();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cancelled();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export class IcaClient {
   private readonly baseUrl: string;
   private readonly namespace: IcaNamespace;
   private readonly timeoutMs: number;
+  private readonly scanRetryDelayMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly apiKey: string;
 
@@ -69,10 +106,23 @@ export class IcaClient {
     this.baseUrl = assertSafeBaseUrl(options.baseUrl, options.allowCustomHost ?? false);
     this.namespace = options.namespace ?? "chat-models";
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.scanRetryDelayMs = options.scanRetryDelayMs ?? DEFAULT_SCAN_RETRY_DELAY_MS;
     this.fetchImpl = options.fetch ?? fetch;
   }
 
+  /** One chat call. A refusal of ICA's security scan is repeated once after a short pause; a second refusal is reported as it is. */
   async chat(request: IcaChatRequest): Promise<IcaChatResult> {
+    try {
+      return await this.chatOnce(request);
+    } catch (error) {
+      if (!isScanRefusal(error)) throw error;
+      await pause(this.scanRetryDelayMs, request.signal);
+      const result = await this.chatOnce(request);
+      return { ...result, retries: 1 };
+    }
+  }
+
+  private async chatOnce(request: IcaChatRequest): Promise<IcaChatResult> {
     const body: Record<string, unknown> = {
       model: request.model,
       messages: request.messages,

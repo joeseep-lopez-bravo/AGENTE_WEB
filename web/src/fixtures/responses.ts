@@ -5,12 +5,10 @@ import completedUnknownExpected from "./responses/completed-unknown-expected.jso
 import completedMinorOnly from "./responses/completed-minor-only.json";
 import completedMajorNoQuestion from "./responses/completed-major-no-question.json";
 import notTestable from "./responses/not-testable.json";
-import blockedCredentials from "./responses/blocked-credentials.json";
 import blockedAuthorization from "./responses/blocked-authorization.json";
 import failedRetryable from "./responses/failed-retryable.json";
 import failedPermanent from "./responses/failed-permanent.json";
 import invalidContract from "./responses/invalid-contract.json";
-import credentialsInStory from "./stories/credentials-in-story.json";
 import loginQuoteVariants from "./stories/login-quote-variants.json";
 
 // Developer-only data for the scenario selector and the tests. Nothing in the product imports this
@@ -25,13 +23,11 @@ export const completedUnknownExpectedResponse: unknown = completedUnknownExpecte
 export const completedMinorOnlyResponse: unknown = completedMinorOnly;
 export const completedMajorNoQuestionResponse: unknown = completedMajorNoQuestion;
 export const notTestableResponse: unknown = notTestable;
-export const blockedCredentialsResponse: unknown = blockedCredentials;
 export const blockedAuthorizationResponse: unknown = blockedAuthorization;
 export const failedRetryableResponse: unknown = failedRetryable;
 export const failedPermanentResponse: unknown = failedPermanent;
 export const invalidContractResponse: unknown = invalidContract;
 
-export const credentialsInStoryRequest = /* @__PURE__ */ ReviewRequestSchema.parse(credentialsInStory);
 export const loginQuoteVariantsRequest = /* @__PURE__ */ ReviewRequestSchema.parse(loginQuoteVariants);
 
 /**
@@ -47,7 +43,6 @@ export const RESPONSE_FIXTURES = {
   completedMinorOnly: completedMinorOnlyResponse,
   completedMajorNoQuestion: completedMajorNoQuestionResponse,
   notTestable: notTestableResponse,
-  blockedCredentials: blockedCredentialsResponse,
   blockedAuthorization: blockedAuthorizationResponse,
   failedRetryable: failedRetryableResponse,
   failedPermanent: failedPermanentResponse,
@@ -56,6 +51,5 @@ export const RESPONSE_FIXTURES = {
 
 /** Requests that match the hand-made scenarios. Not offered as examples. */
 export const SCENARIO_REQUESTS = {
-  credentialsInStory: credentialsInStoryRequest,
   loginQuoteVariants: loginQuoteVariantsRequest,
 } as const;

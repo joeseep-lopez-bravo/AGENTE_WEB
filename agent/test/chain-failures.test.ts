@@ -38,7 +38,7 @@ describe.each(operations)("%s never throws (CH-09)", (_name, run, schema) => {
     const response = await run(deps(client));
     expect(response).toMatchObject({
       status: "failed",
-      contractVersion: "0.5.0",
+      contractVersion: "0.6.0",
       error: { code, retryable },
     });
     expect(schema.safeParse(response).success).toBe(true);

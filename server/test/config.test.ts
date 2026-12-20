@@ -53,15 +53,15 @@ describe("loadServerConfig", () => {
 });
 
 describe("deriveServerTimeouts", () => {
-  it("covers two attempts of the ICA timeout plus a margin", () => {
+  it("covers the worst case of the two-stage cases mode: seven ICA calls of the timeout plus a margin", () => {
     const timeouts = deriveServerTimeouts(180_000);
     for (const value of [timeouts.requestTimeout, timeouts.connectionTimeout, timeouts.keepAliveTimeout]) {
-      expect(value).toBeGreaterThan(360_000);
+      expect(value).toBeGreaterThan(7 * 180_000);
     }
   });
 
   it("scales with a longer ICA timeout", () => {
-    expect(deriveServerTimeouts(300_000).requestTimeout).toBeGreaterThan(600_000);
+    expect(deriveServerTimeouts(300_000).requestTimeout).toBeGreaterThan(7 * 300_000);
   });
 });
 

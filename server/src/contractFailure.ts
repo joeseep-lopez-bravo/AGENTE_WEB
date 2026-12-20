@@ -78,6 +78,31 @@ function contractReasons(agentMessage: string): string[] {
 const invalidOutputWithReasons = (reasons: readonly string[]): string =>
   `El modelo devolvió una respuesta que no cumple el contrato, también tras un intento de reparación. Reglas incumplidas: ${reasons.join(" | ")}`;
 
+/**
+ * The two-stage design of the cases (K-12) says which stage failed at the start of its own message:
+ * "The test analysis (stage 1) failed. ..." or "The test design (stage 2) failed. ...". The marker is read only
+ * from the start of the agent's text, so nothing a model or a user wrote can pose as a stage.
+ */
+const STAGE_MARKER = /^The test (?:analysis|design) \(stage ([12])\) failed\./;
+
+const stageLabels = {
+  1: "el análisis de pruebas (etapa 1 de 2)",
+  2: "el diseño de los casos (etapa 2 de 2)",
+} as const;
+
+const stageOf = (agentMessage: string): 1 | 2 | undefined => {
+  const marker = STAGE_MARKER.exec(agentMessage)?.[1];
+  return marker === "1" ? 1 : marker === "2" ? 2 : undefined;
+};
+
+const stageInvalidOutput = (stage: 1 | 2, reasons: readonly string[]): string => {
+  const base = `No se pudo completar ${stageLabels[stage]}: el modelo devolvió una respuesta que no cumple el contrato, también tras un intento de reparación.`;
+  return reasons.length > 0 ? `${base} Reglas incumplidas: ${reasons.join(" | ")}` : `${base} Inténtelo de nuevo.`;
+};
+
+const stageTokenLimit = (stage: 1 | 2): string =>
+  `La respuesta del modelo se cortó por el límite de tokens de salida durante ${stageLabels[stage]}. Aumente QA_AGENT_MAX_TOKENS en el servidor e inténtelo de nuevo.`;
+
 /** Replaces the message of an upstream failure. `input_invalid` keeps its message: it names only the user's own fields. */
 export function sanitizeFailure<T extends ContractResponse>(response: T, internalMessage: string = messages.internal): T {
   const candidate: ContractResponse = response;
@@ -86,14 +111,19 @@ export function sanitizeFailure<T extends ContractResponse>(response: T, interna
   const cutOff =
     candidate.error.code === "invalid_model_output" && candidate.error.message.includes("QA_AGENT_MAX_TOKENS");
   const reasons = candidate.error.code === "invalid_model_output" && !cutOff ? contractReasons(candidate.error.message) : [];
+  const stage = candidate.error.code === "invalid_model_output" ? stageOf(candidate.error.message) : undefined;
   const message =
     candidate.error.code === "internal_error"
       ? internalMessage
       : cutOff
-        ? tokenLimitMessage
-        : reasons.length > 0
-          ? invalidOutputWithReasons(reasons)
-          : failureMessages[candidate.error.code];
+        ? stage === undefined
+          ? tokenLimitMessage
+          : stageTokenLimit(stage)
+        : stage !== undefined
+          ? stageInvalidOutput(stage, reasons)
+          : reasons.length > 0
+            ? invalidOutputWithReasons(reasons)
+            : failureMessages[candidate.error.code];
   if (message === undefined) return response;
   return { ...candidate, error: { ...candidate.error, message } } as T;
 }

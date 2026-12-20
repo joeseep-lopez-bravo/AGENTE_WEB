@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { DEFAULT_HOST, DEFAULT_PORT } from "./appConfig.js";
 import { runSmoke } from "./smokeCheck.js";
 
-// The credentials example is blocked by the authorization gate, so this check never reaches ICA.
-const EXAMPLE_PATH = resolve(import.meta.dirname, "..", "..", "agent", "examples", "credentials-in-story.json");
+// The authorization-gate example is classified as authorized data and no model is approved for it, so the gate blocks it
+// and this check never reaches ICA.
+const EXAMPLE_PATH = resolve(import.meta.dirname, "..", "..", "agent", "examples", "authorization-gate.json");
 
 async function main(): Promise<void> {
   const baseUrl = process.env["SMOKE_URL"]?.trim() || `http://${DEFAULT_HOST}:${process.env["PORT"]?.trim() || DEFAULT_PORT}`;

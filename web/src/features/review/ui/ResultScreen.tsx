@@ -15,8 +15,10 @@ import {
   buildTraceability,
   buildVerdict,
   buildCasesRequest,
+  buildCoverageOverview,
   compareRounds,
   countQuestions,
+  coverageMetaOf,
   coverageRequest,
   formatImprovedStory,
   getFindingReview,
@@ -146,6 +148,9 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
   const questionItems = useMemo(() => buildQuestionItems(response), [response]);
   const casesRequest = useMemo(() => coverageRequest(request, chain), [request, chain]);
   const traceability = useMemo(() => buildTraceability(casesRequest, response), [casesRequest, response]);
+  // The coverage items live in the `meta` of the cases response (the merged response keeps the analysis' own).
+  const coverageMeta = coverageMetaOf(response, chain.cases?.meta);
+  const coverageOverview = useMemo(() => buildCoverageOverview(coverageMeta, response.testCases), [coverageMeta, response.testCases]);
   const counts = useMemo(() => summarizeCounts(casesRequest, response, traceability), [casesRequest, response, traceability]);
   const comparison = useMemo(
     () => (previousCounts === null ? null : comparisonOf(previousCounts, counts, withCases)),
@@ -176,7 +181,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
     const verdict = buildVerdict(response.assessment).label;
     if (chain.cases !== null) {
       announce(
-        `Casos de prueba generados${chain.cases.closed && chain.cases.closedBy === "auto" ? " automáticamente" : ""}: ${counts.testCases}${chain.cases.closed ? "" : ", provisionales"}. Vista ${RESULT_VIEW_LABEL["test-cases"]}.`,
+        `Casos de prueba generados${chain.cases.closed && chain.cases.closedBy === "auto" ? " automáticamente" : ""}: ${counts.testCases}${chain.cases.closed ? "" : ", provisionales"}. Vista ${RESULT_VIEW_LABEL["test-cases"]}.${chain.cases.meta.coverage?.status === "partial" ? ` Cobertura parcial: revise la vista ${RESULT_VIEW_LABEL.coverage}.` : ""}`,
       );
     } else if (chain.improvement !== null) {
       const sentence = summarizeVerification(chain.improvement).sentence;
@@ -418,7 +423,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
             id: "coverage" as const,
             label: RESULT_VIEW_LABEL.coverage,
             count: counts.criteriaWithoutTest === 0 ? null : `${counts.criteriaWithoutTest} sin prueba`,
-            panel: <CoverageView traceability={traceability} />,
+            panel: <CoverageView traceability={traceability} overview={coverageOverview} />,
           },
         ]
       : []),

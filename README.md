@@ -45,7 +45,7 @@ Con los casos listos, el botón **"Ejecutar en la web"** (pestaña Casos de prue
 
 | Garantía | Cómo se cumple |
 | --- | --- |
-| Datos sintéticos solamente | La aplicación lo declara y bloquea la entrada con credenciales o datos no autorizados antes de enviar nada a ICA. |
+| Datos sintéticos solamente | La aplicación lo declara y bloquea los datos no autorizados antes de enviar nada a ICA. Las credenciales, claves y mensajes de prueba **no se limitan** (decisión de producto: son siempre datos de prueba). |
 | Nada inventado | Las citas de los hallazgos deben aparecer literalmente en la historia; la historia mejorada no puede contener números o nombres que no estén en la entrada o en tus respuestas. |
 | Una persona decide | Aprobar, rechazar, comentar y cerrar son acciones humanas. La exportación dice si alguien revisó el resultado. |
 | Sin persistencia | No hay base de datos, ni login, ni cookies. La revisión vive en la página abierta; si la recargas, se pierde salvo lo que exportes. |
@@ -126,7 +126,7 @@ npm start            # en una terminal
 npm run smoke        # en otra
 ```
 
-Envía [`agent/examples/credentials-in-story.json`](agent/examples/credentials-in-story.json) a `/api/review`. La puerta de autorización la bloquea antes de llegar a ICA, así que funciona con cualquier clave de prueba y termina con código 0 solo si el estado es `blocked`. Usa `SMOKE_URL` (o `PORT`) para apuntar a otra dirección.
+Envía [`agent/examples/authorization-gate.json`](agent/examples/authorization-gate.json) a `/api/review`. La puerta de autorización la bloquea antes de llegar a ICA, así que funciona con cualquier clave de prueba y termina con código 0 solo si el estado es `blocked`. Usa `SMOKE_URL` (o `PORT`) para apuntar a otra dirección.
 
 ## Configuración
 
@@ -176,7 +176,7 @@ Abre la dirección de Vite. Con `?escenarios` en la URL, una ejecución de desar
 
 ## Calidad del agente
 
-El agente se evalúa contra un conjunto de **16 historias sintéticas con clave de respuestas** (defectos plantados, veredictos aceptables, técnicas esperadas) y umbrales editables sin tocar código.
+El agente se evalúa contra un conjunto de **15 historias sintéticas con clave de respuestas** (defectos plantados, veredictos aceptables, técnicas esperadas) y umbrales editables sin tocar código.
 
 ```bash
 cd agent

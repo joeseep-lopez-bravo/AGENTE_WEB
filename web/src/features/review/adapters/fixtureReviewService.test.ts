@@ -22,7 +22,6 @@ describe("scenario registry (W-29)", () => {
         "completed-rich",
         "completed-es",
         "not-testable",
-        "blocked-credentials",
         "blocked-authorization",
         "failed-retryable",
         "failed-permanent",
@@ -80,7 +79,7 @@ describe("fixture review service", () => {
 
   it("reads the scenario at call time", async () => {
     const clock = createFakeClock();
-    const store = createScenarioStore("blocked-credentials");
+    const store = createScenarioStore("completed-rich");
     const service = createFixtureReviewService({ clock, delayMs: 1, getScenarioId: store.get });
     store.set("blocked-authorization");
     const pending = service.review(request, { signal: new AbortController().signal });
@@ -284,11 +283,11 @@ describe("fixture improve and verify (CH-01, CH-05)", () => {
     expect(VerifyResponseSchema.parse(await settle(service.verify(verify, { signal: signal() })))).toMatchObject({ status: "failed" });
   });
 
-  it("chain-blocked-answer: the improvement is blocked for credentials", async () => {
+  it("chain-blocked-answer: the improvement is blocked before the model (authorization)", async () => {
     const { service, settle } = serviceFor("chain-blocked-answer");
     expect(await settle(service.improve(improveRequest, { signal: signal() }))).toMatchObject({
       status: "blocked",
-      reason: "credentials_detected",
+      reason: "authorization_missing",
     });
   });
 
@@ -331,7 +330,7 @@ describe("fixture responses reflect the chosen model (M-09)", () => {
   });
 
   it("leaves a failed or blocked answer as it is", async () => {
-    const { service, settle } = serviceFor("blocked-credentials");
+    const { service, settle } = serviceFor("blocked-authorization");
     expect(await settle(service.review({ ...esRequest, model: "fixture-b" }, { signal: signal() }))).toMatchObject({ status: "blocked" });
   });
 });
