@@ -1,6 +1,7 @@
 import type { ImproveRequest, ReviewRequest, VerifyRequest } from "@contract";
 import type { ModelCatalog } from "../domain/models";
 import type { GetRunOutcome, RunConfig, StartRunOutcome, StartRunRequest } from "../domain/execution";
+import type { EvidenceImageOutcome } from "../domain/executionHtmlReport";
 
 /**
  * The single way the interface runs test cases on a real web app (X-18). Unlike `ReviewService` it answers with
@@ -19,6 +20,11 @@ export interface RunService {
   cancelRun(runId: string, signal: AbortSignal): Promise<GetRunOutcome>;
   /** Where the screenshot of a failed case can be loaded from. */
   evidenceUrl(runId: string, file: string): string;
+  /**
+   * One evidence image as a JPEG data URI, for the self-contained HTML report (X-77). It never rejects except for an abort
+   * (with an `AbortError`): an image that cannot be read for any other reason is `{ ok: false }`.
+   */
+  readEvidenceImage(runId: string, file: string, signal: AbortSignal): Promise<EvidenceImageOutcome>;
 }
 
 /**

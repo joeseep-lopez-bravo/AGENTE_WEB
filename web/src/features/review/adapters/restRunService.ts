@@ -8,6 +8,7 @@ import {
   type GetRunOutcome,
   type StartRunOutcome,
 } from "../domain/execution";
+import { MAX_EVIDENCE_IMAGE_BYTES, type EvidenceImageOutcome } from "../domain/executionHtmlReport";
 
 /** Same origin as the page, like every other endpoint. */
 export const RUNS_ENDPOINT = "/api/runs";
@@ -23,6 +24,16 @@ export interface RestRunServiceOptions {
 
 function isAbortError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+/** Base64 in chunks: one `String.fromCharCode(...bytes)` over a whole image would overflow the call stack. */
+export function toBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + CHUNK));
+  }
+  return btoa(binary);
 }
 
 /**
@@ -111,6 +122,31 @@ export function createRestRunService(options: RestRunServiceOptions = {}): RunSe
 
     evidenceUrl(runId, file) {
       return RUN_ID_PATTERN.test(runId) && EVIDENCE_FILE_PATTERN.test(file) ? `${endpoint}/${runId}/evidence/${file}` : "";
+    },
+
+    async readEvidenceImage(runId, file, signal): Promise<EvidenceImageOutcome> {
+      const url = RUN_ID_PATTERN.test(runId) && EVIDENCE_FILE_PATTERN.test(file) ? `${endpoint}/${runId}/evidence/${file}` : "";
+      if (url === "") {
+        return { ok: false };
+      }
+      try {
+        const response = await (options.fetch ?? fetch)(url, { method: "GET", headers: { Accept: "image/jpeg" }, signal, credentials: "omit", cache: "no-store" });
+        const contentType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+        if (response.status !== 200 || contentType !== "image/jpeg") {
+          return { ok: false };
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        // Only a JPEG of a sane size goes into the report: the server serves nothing else from this route.
+        if (bytes.length < 4 || bytes.length > MAX_EVIDENCE_IMAGE_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+          return { ok: false };
+        }
+        return { ok: true, dataUri: `data:image/jpeg;base64,${toBase64(bytes)}` };
+      } catch (error) {
+        if (isAbortError(error)) {
+          throw error;
+        }
+        return { ok: false };
+      }
     },
   };
 }

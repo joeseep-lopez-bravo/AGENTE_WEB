@@ -38,6 +38,7 @@ Con los casos listos, el botón **"Ejecutar en la web"** (pestaña Casos de prue
 - La ejecución en la web visita cualquier sitio público con https que la persona escriba (modo abierto, por defecto; `QA_AGENT_EXEC_ALLOWED_HOSTS` con una lista lo restringe a esos hosts). Nunca llega a direcciones internas o privadas, y solo navega dentro del sitio escrito.
 - Los datos de prueba (por ejemplo usuario y clave) se escriben a la vista, para poder comprobarlos, y nunca se envían al modelo ni se guardan. Cada paso ejecutado deja una **imagen de la página** (JPEG de la parte visible) que se ve en miniatura en la pestaña Ejecución; esas imágenes **pueden mostrar los valores escritos** y nunca van al modelo.
 - El navegador se abre **en el computador donde corre el servidor** y **maximizado**, para que puedas mirarlo.
+- Al terminar, **Exportar entregables de ejecución** ofrece el script de Playwright, el informe en JSON y en texto, y el **informe HTML**: un solo archivo, con cada paso y su imagen, que se abre sin conexión (sin scripts ni recursos externos) y se arma en el navegador, sin modelo. Las imágenes pueden mostrar datos de prueba.
 - Detalle: [requisitos](docs/features/qa-agent-web-execution/requirements.es.md), [servidor](server/README.md) y [web](web/README.md).
 
 ## Qué garantiza

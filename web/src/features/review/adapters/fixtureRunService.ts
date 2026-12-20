@@ -8,6 +8,7 @@ import {
 } from "@contract";
 import type { Clock, RunService } from "../application/ports";
 import type { CaseProgress, GetRunOutcome, RunSnapshot, StartRunRequest, StepProgress } from "../domain/execution";
+import EXAMPLE_EVIDENCE_IMAGE from "../../../fixtures/evidence-example.jpg?inline";
 
 /**
  * Developer-only `RunService`: simulates an ADAPTIVE run with progress over time, with no server and no browser. The
@@ -406,5 +407,8 @@ export function createFixtureRunService({ clock, mode = "open" }: FixtureRunServ
     },
     // One placeholder per file, so each step shows its own (the real server serves a JPEG of the page).
     evidenceUrl: (_runId, file) => `data:image/svg+xml;utf8,${SCREENSHOT_PLACEHOLDER_ALT(file)}`,
+    // The simulation has no server to fetch from: every step image of the report is the same example JPEG.
+    readEvidenceImage: (_runId, _file, signal) =>
+      signal.aborted ? Promise.reject(new DOMException("The report was cancelled.", "AbortError")) : Promise.resolve({ ok: true, dataUri: EXAMPLE_EVIDENCE_IMAGE }),
   };
 }

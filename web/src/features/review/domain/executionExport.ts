@@ -87,7 +87,8 @@ function resultOf(run: RunSnapshot, caseId: string): CaseResult | undefined {
   return run.result?.cases.find((item) => item.caseId === caseId);
 }
 
-function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) {
+/** The cases of a run as every report tells them: the verdict, the progress, the steps with their image ids and the failure. */
+export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) {
   return run.progress.cases.map((progress) => {
     const result = resultOf(run, progress.caseId);
     // The trace of the result is the final record; while a run is cut short the live steps are what there is.

@@ -7,6 +7,7 @@ import {
   Cpu,
   Eye,
   FileCode,
+  FileDown,
   FileJson,
   FileText,
   Globe,
@@ -48,6 +49,7 @@ import {
 } from "../index";
 import { useRunState, useSessionApi } from "./context";
 import { downloadTextFile } from "./download";
+import { HtmlReportDialog } from "./HtmlReportDialog";
 import { testId } from "./ids";
 import { StepImage } from "./StepImage";
 
@@ -291,6 +293,7 @@ export function ExecutionTab() {
   const { runs, clock } = useSessionApi();
   const state = useRunState();
   const [exportStatus, setExportStatus] = useState("");
+  const [htmlOpen, setHtmlOpen] = useState(false);
   const view = state.view;
   if (runs === null || view === null) {
     return <p className="muted">Todavía no hay ninguna ejecución.</p>;
@@ -436,6 +439,16 @@ export function ExecutionTab() {
             <button
               type="button"
               className="button button-secondary"
+              aria-haspopup="dialog"
+              data-test-id="execution-export-html"
+              onClick={() => setHtmlOpen(true)}
+            >
+              <FileDown size={15} aria-hidden="true" />
+              Descargar informe (HTML)
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
               data-test-id="execution-run-again"
               onClick={() => runs.controller.openConfig()}
             >
@@ -449,10 +462,28 @@ export function ExecutionTab() {
             no contiene ningún valor. Ambos archivos se generan en este navegador y dicen que todo veredicto está
             pendiente de revisión humana.
           </p>
+          <p className="hint" data-test-id="execution-export-html-hint">
+            El informe HTML es un solo archivo con todos los pasos y sus imágenes: se abre sin conexión y no ejecuta nada.
+          </p>
           <p role="status" className="muted" data-test-id="execution-export-status">
             {exportStatus}
           </p>
         </section>
+      ) : null}
+      {htmlOpen && finished && run !== null && view.runId !== null ? (
+        <HtmlReportDialog
+          runId={view.runId}
+          run={run}
+          baseUrl={view.baseUrl}
+          source={view.source}
+          editedCaseIds={view.editedCaseIds}
+          onClose={(message) => {
+            setHtmlOpen(false);
+            if (message !== undefined) {
+              setExportStatus(message);
+            }
+          }}
+        />
       ) : null}
     </div>
   );
