@@ -53,16 +53,17 @@ export interface FailedCheck {
 /**
  * PROVISIONAL (K-07, open question 2): the CEILING on coverage items, not a target. At least one per criterion that can be
  * tested, and at most `ITEMS_PER_CRITERION * max(criteria, 1) + ITEMS_BASE`: three per criterion (a boundary pair plus a
- * negative or a rule is already generous) plus two for the main flow and a story-level negative. A story with a decision
- * table gets four per criterion, because a rule set legitimately needs one item per feasible rule.
+ * negative or a rule is already generous) plus four for the main flow and the story-level negatives. A story with a
+ * decision table gets four per criterion, because a rule set legitimately needs one item per feasible rule.
  *
  * Calibrated on the single-call baseline of the golden set (cases per criterion: discount 16/4, transfer 15-16/4, loan
  * 8/5, shipping 5/4): the first real two-stage runs filled the old ceiling (4N+3) and went 2x to 20x above the baseline.
- * To be recalibrated with the next real run.
+ * Base 2 (3N+2) marked a legitimate 16-case transfer-clear partial in the real run v4, so the base is 4 (3N+4, 4N+4 with
+ * rules); no v4 count exceeds it.
  */
 export const ITEMS_PER_CRITERION = 3;
 export const ITEMS_PER_CRITERION_WITH_RULES = 4;
-export const ITEMS_BASE = 2;
+export const ITEMS_BASE = 4;
 export const maxCoverageItems = (criteriaCount: number, withDecisionRules = false): number =>
   (withDecisionRules ? ITEMS_PER_CRITERION_WITH_RULES : ITEMS_PER_CRITERION) * Math.max(criteriaCount, 1) + ITEMS_BASE;
 

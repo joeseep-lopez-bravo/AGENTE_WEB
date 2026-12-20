@@ -173,11 +173,11 @@ describe("the same condition is not tested three ways (login-ambiguous, real v2 
 // (b) the ceiling
 // ---------------------------------------------------------------------------------------------
 
-describe("the item ceiling is a ceiling, calibrated on the single-call baseline", () => {
-  it("is 3 per criterion plus 2, and 4 per criterion plus 2 when a decision table applies", () => {
-    expect([ITEMS_PER_CRITERION, ITEMS_PER_CRITERION_WITH_RULES, ITEMS_BASE]).toEqual([3, 4, 2]);
-    expect([0, 1, 3, 4, 5].map((n) => maxCoverageItems(n))).toEqual([5, 5, 11, 14, 17]);
-    expect([0, 1, 3, 4, 5].map((n) => maxCoverageItems(n, true))).toEqual([6, 6, 14, 18, 22]);
+describe("the item ceiling is a ceiling, calibrated on the single-call baseline and the real run v4", () => {
+  it("is 3 per criterion plus 4, and 4 per criterion plus 4 when a decision table applies", () => {
+    expect([ITEMS_PER_CRITERION, ITEMS_PER_CRITERION_WITH_RULES, ITEMS_BASE]).toEqual([3, 4, 4]);
+    expect([0, 1, 3, 4, 5].map((n) => maxCoverageItems(n))).toEqual([7, 7, 13, 16, 19]);
+    expect([0, 1, 3, 4, 5].map((n) => maxCoverageItems(n, true))).toEqual([8, 8, 16, 20, 24]);
   });
 
   it("does not starve discount-rules, the legitimate decision table: its single-call runs had 15 and 16 cases", () => {
@@ -186,20 +186,33 @@ describe("the item ceiling is a ceiling, calibrated on the single-call baseline"
     expect(maxCoverageItems((example("discount-rules").acceptanceCriteria as unknown[]).length, true)).toBeGreaterThanOrEqual(16);
   });
 
+  it("holds every count of the real run v4: transfer-clear's 16 legitimate cases are not marked partial any more", () => {
+    // [story, criteria, v4 maximum]. Decision signal as the router reads each real story.
+    const v4: Array<[string, number]> = [["discount-rules", 18], ["loan-eligibility", 21], ["shipping-cost", 11], ["transfer-clear", 16], ["file-upload", 10], ["login-ambiguous", 7], ["admin-deactivate", 6], ["injection-attempt", 4]];
+    for (const [name, count] of v4) {
+      const withRules = techniqueSignals(storyText(example(name) as never)).some((signal) => signal.kind === "decision");
+      const criteria = (example(name).acceptanceCriteria as unknown[]).length;
+      expect(count, name).toBeLessThanOrEqual(maxCoverageItems(criteria, withRules));
+    }
+    expect(maxCoverageItems(4)).toBe(16);
+  });
+
   it("flags too many items (not repairable) and the message says it is not a target; a decision signal raises it", () => {
-    const many = Array.from({ length: 15 }, (_, index) => item(`CI-${String(index + 1).padStart(3, "0")}`, index === 0 ? "main_flow" : "acceptance", "acceptance_criteria_based", index === 0 ? [story, ac(1)] : [ac((index % 4) + 1)], `Item ${index}`));
+    const itemsOf = (count: number) => Array.from({ length: count }, (_, index) => item(`CI-${String(index + 1).padStart(3, "0")}`, index === 0 ? "main_flow" : "acceptance", "acceptance_criteria_based", index === 0 ? [story, ac(1)] : [ac((index % 4) + 1)], `Item ${index}`));
     const context = { criteria: ["AC-1", "AC-2", "AC-3", "AC-4"], gaps: [] };
-    const flagged = validateCoverageItems(many, context).find((check) => check.code === "too_many_items")!;
+    expect(validateCoverageItems(itemsOf(16), context).map((check) => check.code)).not.toContain("too_many_items");
+    const flagged = validateCoverageItems(itemsOf(17), context).find((check) => check.code === "too_many_items")!;
     expect(flagged.repairable).toBe(false);
-    expect(flagged.message).toContain("the ceiling is 14");
+    expect(flagged.message).toContain("the ceiling is 16");
     expect(flagged.message).toContain("a ceiling, not a target");
     const decision: TechniqueSignal[] = [{ kind: "decision", evidence: ["rule set"] }];
-    // With rules the ceiling is 18; the missing decision items are a different check.
-    expect(validateCoverageItems(many, { ...context, signals: decision }).map((check) => check.code)).not.toContain("too_many_items");
+    // With rules the ceiling is 20; the missing decision items are a different check.
+    expect(validateCoverageItems(itemsOf(17), { ...context, signals: decision }).map((check) => check.code)).not.toContain("too_many_items");
+    expect(validateCoverageItems(itemsOf(21), { ...context, signals: decision }).map((check) => check.code)).toContain("too_many_items");
   });
 
   it("tells the model the ceiling and that it is not a target", () => {
-    expect(ANALYSIS_STAGE_PROMPT).toContain("at most 3*N + 2 (4*N + 2 when a decision table applies); this is a ceiling, not a target");
+    expect(ANALYSIS_STAGE_PROMPT).toContain("at most 3*N + 4 (4*N + 4 when a decision table applies); this is a ceiling, not a target");
   });
 });
 

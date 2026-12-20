@@ -131,7 +131,7 @@ Para `analysis` solo `static-review` y `acceptance-criteria`; para `design`, `te
 
 | Nivel | Comprobación |
 | --- | --- |
-| Ítems | falta el `main_flow` · cada criterio tiene ítem o brecha · **una brecha no tapa un criterio que se puede probar** (`criterion_declared_gap_but_testable`) · **señales de técnica** (`missing_signal_*`, abajo) · cada frontera (`boundary`) lleva un `group` y viene en **pares** (los dos lados del límite; el `group` es el mismo texto en ambos) · mínimos por técnica (2 para frontera, tabla de decisión y transiciones; la partición necesita 2 clases solo si no hay fronteras) · cantidad entre un ítem por criterio comprobable y el **techo** `3 × criterios + 2` (`4 × criterios + 2` con una tabla de decisión; abajo) · ids únicos |
+| Ítems | falta el `main_flow` · cada criterio tiene ítem o brecha · **una brecha no tapa un criterio que se puede probar** (`criterion_declared_gap_but_testable`) · **señales de técnica** (`missing_signal_*`, abajo) · cada frontera (`boundary`) lleva un `group` y viene en **pares** (los dos lados del límite; el `group` es el mismo texto en ambos) · mínimos por técnica (2 para frontera, tabla de decisión y transiciones; la partición necesita 2 clases solo si no hay fronteras) · cantidad entre un ítem por criterio comprobable y el **techo** `3 × criterios + 4` (`4 × criterios + 4` con una tabla de decisión; abajo) · ids únicos |
 | Casos | un caso por ítem · ningún caso huérfano · misma técnica que el ítem · `sourceRefs` dentro de los del ítem · ids únicos |
 
 **Señales de técnica (corrida real de terra del 20/12).** La primera evaluación real mostró que el análisis podía colapsar a ítems `acceptance_criteria_based` aunque la historia dijera «mayor que 0.00 y como máximo el saldo», y que las tablas de decisión desaparecían. El router ya detecta esas palabras para elegir módulos; ahora **las mismas señales** (`techniqueSignals`, una sola detección) se exigen como ítems:
@@ -154,19 +154,19 @@ El mensaje de cada comprobación lista hasta cuatro **palabras de evidencia** (�
 
 El flujo principal nunca se quita. La poda **sí funciona y está cableada** (en los registros v3 no actuó porque el prompt ya había hecho que el modelo no escribiera particiones ni transiciones, a costa de omitir criterios: los ítems guardados del v3 son idempotentes, la poda quita 0; sobre los del v2 quita 92: 83 particiones y 9 transiciones). Lo que **no** es determinista y no se pide en el prompt: un ítem cuya única diferencia es el dato dentro de una clase ya cubierta, y cubrir una condición con dos técnicas cuando no comparten número ni criterio.
 
-**El techo.** `3 × criterios + 2` (`4 × criterios + 2` con una tabla de decisión), «un techo, no una meta». Calibrado con la línea base de una llamada (casos por criterio: discount 16/4, transfer 15-16/4, loan 8/5, shipping 5/4):
+**El techo.** `3 × criterios + 4` (`4 × criterios + 4` con una tabla de decisión), «un techo, no una meta»; N = número de criterios de aceptación. Calibrado con la línea base de una llamada (casos por criterio: discount 16/4, transfer 15-16/4, loan 8/5, shipping 5/4) y ajustado con la corrida real v4: transfer-clear produjo 16 casos legítimos y el techo de `3N+2` (14) la marcó `partial` por `too_many_items`, cuando su línea base daba 15-16.
 
-| Historia | Criterios | Línea base (máx.) | Techo viejo `4N+3` | Techo nuevo |
-| --- | --- | --- | --- | --- |
-| discount-rules (tabla de decisión) | 4 | 16 | 19 | **18** (no se queda corto) |
-| loan-eligibility (tabla de decisión) | 5 | 8 | 23 | 22 |
-| shipping-cost (tabla de decisión) | 4 | 5 | 19 | 18 |
-| transfer-clear | 4 | 16 | 19 | **14** (2 por debajo de su línea base) |
-| login-ambiguous, admin-deactivate, seat-booking | 4 | 1 / 5 / 4 | 19 | 14 |
-| sms-notification (señal de decisión) | 3 | 6 | 15 | 14 |
-| age-verification, file-upload, injection-attempt, search-filter | 3 | 5 / 7 / 3 / 1 | 15 | 11 |
+| Historia | N | Línea base (máx.) | `4N+3` (ronda 1) | `3N+2` / `4N+2` (rondas 2-3) | **Techo nuevo** | Ítems v4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| discount-rules (tabla de decisión) | 4 | 16 | 19 | 18 | **20** | 18 |
+| loan-eligibility (tabla de decisión) | 5 | 8 | 23 | 22 | **24** | 18-21 |
+| shipping-cost (tabla de decisión) | 4 | 5 | 19 | 18 | **20** | 11 |
+| sms-notification (señal de decisión) | 3 | 6 | 15 | 14 | **16** | – |
+| transfer-clear | 4 | 16 | 19 | 14 | **16** | 13-16 |
+| login-ambiguous, admin-deactivate, seat-booking | 4 | 1 / 5 / 4 | 19 | 14 | **16** | 6-7 / 5-6 / – |
+| age-verification, file-upload, injection-attempt, search-filter | 3 | 5 / 7 / 3 / 1 | 15 | 11 | **13** | – / 6-10 / 4 / – |
 
-Honestidad sobre transfer-clear: su línea base (15-16) usaba partición **y** frontera para las mismas variables; con la poda quedan 15-16 ítems y el techo de 14 la marcaría `partial` con `too_many_items` (no reparable). Si se prefiere no marcarla, `3N+4` la deja en 16; es una decisión de calibración.
+Ningún ítem de la corrida v4 supera su techo nuevo (el más justo es transfer-clear con 16 de 16, y discount-rules con 18 de 20). No se afinó más. Un conjunto por encima del techo sigue siendo `partial` con `too_many_items` (no reparable).
 
 **Política de brechas y reparación mecánica.** Una brecha es solo para un criterio **sin resultado observable** («rápido», «nunca»). Lo que la historia deja abierto, **y los conflictos entre criterios**, se registran en `assumptions` y el ítem se escribe igual (regla 4 y 7 del prompt; la 7 dice «nunca saltes un criterio ni lo muevas a brechas para acortar la lista»). Comprobación determinista: un criterio con brecha, sin ítem, y cuyo **propio texto** trae una señal **o un número** (loan AC-3, «700 or more», no tiene palabra de límite y antes ni se marcaba) es testable. Su reparación ya no dice «agrega ítems o declara una brecha» (se ignoró en 16 de 18 reparaciones reales) sino que es **mecánica**: nombra cada criterio por id y tal como está escrito, pide «exactamente UN ítem nuevo, `kind` acceptance, con `sourceRefs [AC-n]`, y la duda o el conflicto en `assumptions`», y prohíbe devolver la brecha. Además **el código retira la brecha de todo criterio que la reparación ya cubrió con un ítem**, la repita o no el modelo. Si el modelo no obedece, el criterio sigue como brecha, el resultado es `partial` con `criterion_declared_gap_but_testable` en `failedChecks` (nunca descubierto en silencio) y no hay una segunda llamada.
 
