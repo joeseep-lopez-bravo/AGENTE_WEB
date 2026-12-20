@@ -18,7 +18,6 @@ export type ItemCheckCode =
   | "boundary_unpaired"
   | "technique_minimum"
   | "missing_signal_boundary"
-  | "missing_signal_partition"
   | "missing_signal_decision"
   | "missing_signal_transition"
   | "too_few_items"
@@ -102,8 +101,10 @@ const evidenceOf = (signals: readonly TechniqueSignal[]): string =>
 
 /**
  * The checks of the technique signals of the story (stage 1): a story that states numeric limits needs boundary items
- * (the two sides of an edge) and partition items; one that combines conditions needs decision rules; one with states
- * needs transitions. The message names the evidence words, so the model sees why the item is required.
+ * (the two sides of an edge); one that combines conditions needs decision rules; one with states needs transitions. The
+ * message names the evidence words, so the model sees why the item is required. There is no check for partition items:
+ * boundary values are derived from the partitions (ISTQB CTFL 4.0, 4.2.2), so requiring both fired the targeted repair
+ * on most real outputs for no coverage gain. The prompt still encourages them.
  */
 function validateSignals(items: readonly CoverageItem[], signals: readonly TechniqueSignal[]): FailedCheck[] {
   const has = (kind: CoverageItem["kind"], technique: CoverageItem["technique"]) => items.some((item) => item.kind === kind || item.technique === technique);
@@ -118,12 +119,6 @@ function validateSignals(items: readonly CoverageItem[], signals: readonly Techn
         missing(
           "missing_signal_boundary",
           `The story states numeric limits, ranges or amounts (evidence: ${words}) but no boundary item exists. Add boundary items (kind "boundary", technique boundary_value_analysis): for each limit, one item on each side of the edge, both with the same "group".`,
-        );
-      }
-      if (!has("partition", "equivalence_partitioning")) {
-        missing(
-          "missing_signal_partition",
-          `The story states numeric limits, ranges or amounts (evidence: ${words}) but no partition item exists. Add partition items (kind "partition", technique equivalence_partitioning): one per class of values, valid and invalid.`,
         );
       }
     } else if (signal.kind === "decision") {

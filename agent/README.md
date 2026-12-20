@@ -138,8 +138,7 @@ Para `analysis` solo `static-review` y `acceptance-criteria`; para `design`, `te
 
 | Señal en la historia | Se exige | Código |
 | --- | --- | --- |
-| Límites, rangos, fechas, importes, longitudes | al menos un ítem `boundary` (el par de un límite) | `missing_signal_boundary` |
-| Los mismos | al menos un ítem `partition` | `missing_signal_partition` |
+| Límites, rangos, fechas, importes, longitudes | al menos un ítem `boundary` (el par de un límite). **No se exige partición**: los valores límite se derivan de las particiones (ISTQB CTFL 4.0, 4.2.2), y exigir las dos disparaba la reparación dirigida en la mayoría de las salidas reales sin ganar cobertura. El prompt sigue animando a escribirlas, pero ya no es una comprobación | `missing_signal_boundary` |
 | Condiciones que deciden juntas | al menos un ítem `decision_rule` | `missing_signal_decision` |
 | Estados o eventos | al menos un ítem `transition` | `missing_signal_transition` |
 
@@ -153,7 +152,7 @@ Si falla algo que el modelo puede arreglar, hace **UNA reparación dirigida por 
 
 **`meta.repairs` y `repairRate`.** `meta.attempts` cuenta las llamadas (las dos etapas son 2); `meta.repairs` cuenta **solo** las que arreglaron una respuesta: la reparación de una respuesta inválida y cada reparación dirigida (también si su llamada falló). `npm run score` mide `repairRate` con `repairs`; sin el campo, en los modos viejos cada intento después del primero es una reparación, como siempre. Un archivo de dos etapas anterior al campo se **deriva** como `attempts − 2` y el informe lo dice. Con la evaluación del 20/12: `repairRate` pasa de 100 % a 2 % solo por contar bien.
 
-**Costo de las señales.** Con los ítems reales de esa evaluación, unas **28 de 41** salidas habrían disparado la reparación dirigida (sobre todo por `missing_signal_partition`): es una llamada extra (≈ +4.000 tokens de entrada y algo de latencia). El prompt endurecido busca que el modelo acierte a la primera; si `repairRate` real sube por encima de 10 %, la regla de partición es la primera que conviene relajar. El prompt de la etapa 1 creció ≈ 740 caracteres (≈ 185 tokens).
+**Costo de las señales.** Con la primera versión (que además exigía partición), al pasar los ítems reales de la evaluación por los validadores unas **28 de 41** salidas habrían disparado la reparación dirigida, sobre todo por la partición: una llamada extra (≈ +4.000 tokens de entrada y algo de latencia). La decisión fue **quitar la comprobación de partición**. **Cuánto baja eso no está medido**: el porcentaje de salidas que aún dispararían la reparación con las comprobaciones que quedan (límite, decisión, transición y brecha testable) hay que volver a medirlo con un nuevo replay de los ítems reales o con una corrida real, y `repairRate` (máximo 10 %) con una corrida real. El prompt de la etapa 1 creció ≈ 740 caracteres (≈ 185 tokens).
 
 **Un `ica_bad_request` que no es nuestro.** En las dos evaluaciones hubo una llamada rechazada con `HTTP 400: Security scan failed - configuration error` (una con el prompt de una llamada, a los 1,7 s; otra en dos etapas). No nombra la temperatura, así que no entra en el reintento sin ella (hay una prueba), y por la forma y la intermitencia parece el escáner de seguridad de ICA. Desde ahora el mensaje de un fallo de ICA dentro de una etapa dice cuál fue.
 

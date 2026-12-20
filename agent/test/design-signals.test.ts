@@ -56,7 +56,7 @@ const TRANSFER_LIMIT_ITEMS: ItemSpec[] = [
 ];
 
 describe("the analysis collapses to acceptance items although the story states numeric limits (finding 2)", () => {
-  it("is repaired once: the repair names the evidence, asks only for boundary and partition items, and keeps every item it had", async () => {
+  it("is repaired once: the repair names the evidence, asks only for boundary items, and keeps every item it had", async () => {
     let repairMessage = "";
     const handler: Handler = (call) => {
       const kind = kindOf(call);
@@ -72,7 +72,7 @@ describe("the analysis collapses to acceptance items although the story states n
 
     expect(calls.map(kindOf)).toEqual(["analysis", "targeted", "design"]);
     expect(repairMessage).toContain("no boundary item exists");
-    expect(repairMessage).toContain("no partition item exists");
+    expect(repairMessage).not.toContain("partition item");
     expect(repairMessage).toContain('"0.00"');
     expect(repairMessage).toContain("same \"group\"");
     // Nothing the story did not call for: its two everyday state words ("available", "after") are not a state model.
@@ -104,7 +104,7 @@ describe("the analysis collapses to acceptance items although the story states n
     expect(response.meta.coverage!.status).toBe("partial");
     const failed = response.meta.coverage!.failedChecks!.join("\n");
     expect(failed).toContain("missing_signal_boundary");
-    expect(failed).toContain("missing_signal_partition");
+    expect(failed).not.toContain("missing_signal_partition");
     expect(failed).toContain('"0.00"');
     // The design stage still ran for the items there are.
     expect(response.testCases).toHaveLength(TRANSFER_COLLAPSED.length);
@@ -237,12 +237,20 @@ describe("validateCoverageItems with the technique signals", () => {
     expect(codes(validateCoverageItems([main, item("CI-002", "transition", "state_transition"), item("CI-003", "negative", "state_transition")], { ...base, signals }))).not.toContain("missing_signal_transition");
   });
 
-  it("requires a boundary item and a partition item for a numeric limit, each with its own code", () => {
+  it("requires a boundary item for a numeric limit, and no partition item: a boundary-only set no longer fails", () => {
     const signals = techniqueSignals("The amount is at most 5000 per day.");
-    expect(codes(validateCoverageItems([main], { ...base, signals }))).toEqual(expect.arrayContaining(["missing_signal_boundary", "missing_signal_partition"]));
+    expect(codes(validateCoverageItems([main], { ...base, signals }))).toEqual(["missing_signal_boundary"]);
     const onlyBoundary = validateCoverageItems([main, { ...item("CI-002", "boundary", "boundary_value_analysis"), group: "daily limit" }, { ...item("CI-003", "boundary", "boundary_value_analysis"), group: "daily limit" }], { ...base, signals });
-    expect(codes(onlyBoundary)).toContain("missing_signal_partition");
-    expect(codes(onlyBoundary)).not.toContain("missing_signal_boundary");
+    expect(codes(onlyBoundary)).toEqual([]);
+  });
+
+  it("does not repair a reply that has boundary items and no partition items, although the story states limits", async () => {
+    const items = [...TRANSFER_COLLAPSED, ...TRANSFER_LIMIT_ITEMS.filter((entry) => entry.kind === "boundary")];
+    const { client, calls } = scriptedClient((call) => (kindOf(call) === "analysis" ? reply(items) : designFromPrompt(call)));
+    const response = completed(await reviewStory(casesOf("transfer-clear"), baseDeps(client)));
+    expect(calls.map(kindOf)).toEqual(["analysis", "design"]);
+    expect(response.meta.coverage!.status).toBe("complete");
+    expect(response.meta.repairs).toBe(0);
   });
 
   it("lists at most four evidence words, without repeats", () => {
