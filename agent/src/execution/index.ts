@@ -3,6 +3,7 @@ export { buildObservation, looksLikeBotWall, looksLikeSiteError, BOT_WALL_NOTICE
 export { exploreSite, type ExplorationResult, type ExploreOptions } from "./explore.js";
 export { runCases, RunInputError, type RunCasesOptions, type RunLimits } from "./runner.js";
 export { exportPlaywrightSpec, type TracedCase, type SpecOptions } from "./spec.js";
+export { createRedactor, REDACTED, MIN_FREE_TEXT_LENGTH, type Redactor } from "./redaction.js";
 export type {
   BrowserDriver,
   DriverFailureKind,
