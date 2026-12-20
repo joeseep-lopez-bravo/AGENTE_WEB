@@ -29,19 +29,23 @@ export function buildClosureInput(
   );
 
   return {
-    questions: items.map((item) => {
-      const status = getQuestionStatus(review, item.id);
-      return { id: item.id, state: status === "pending" ? "unanswered" : status };
-    }),
+    // A discarded question never blocks and never shows as pending (CH-53): it is left out, and so is the link to it.
+    questions: items
+      .filter((item) => getQuestionStatus(review, item.id) !== "discarded")
+      .map((item) => {
+        const status = getQuestionStatus(review, item.id);
+        return { id: item.id, state: status === "pending" || status === "discarded" ? "unanswered" : status };
+      }),
     findings: analysis.findings.map((finding) => {
       const verdict = verdicts.get(finding.id);
       const question = findQuestionForFinding(items, finding.id);
+      const hasOpenQuestion = question !== undefined && getQuestionStatus(review, question.id) !== "discarded";
       return {
         id: finding.id,
         severity: finding.severity,
         decision: getFindingReview(review, finding.id).decision,
         ...(verdict === undefined ? {} : { verdict }),
-        ...(question === undefined ? {} : { questionId: question.id }),
+        ...(hasOpenQuestion ? { questionId: question.id } : {}),
       };
     }),
     newProblems: (verified?.newProblems ?? []).map((problem) => ({

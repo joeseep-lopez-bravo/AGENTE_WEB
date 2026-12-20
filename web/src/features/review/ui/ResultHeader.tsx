@@ -117,7 +117,7 @@ export function ResultHeader({
   const { response, review, round } = state;
   const { catalog } = useModelChoice();
   const verdict = buildVerdict(response.assessment);
-  const progress = formatReviewProgress(reviewProgress(review));
+  const progress = formatReviewProgress(reviewProgress(review, response));
   const { meta } = response;
   const models = stageModels(response, state.chain);
   const stages = [

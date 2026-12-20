@@ -240,28 +240,28 @@ describe("the dialog (X-21)", () => {
     expect(screen.queryByTestId("tab-execution")).not.toBeInTheDocument();
   });
 
-  it("shows the values as plain text, allows at most 10 data rows and lets the person remove one (X-37)", async () => {
+  it("shows the values as plain text, allows at most 30 data rows and lets the person remove one (X-37, X-96)", async () => {
     const harness = renderApp();
     await runToCases(harness);
     await openRunDialog(harness);
     const { user } = harness;
 
-    for (let count = 0; count < 12; count += 1) {
+    for (let count = 0; count < 32; count += 1) {
       await user.click(screen.getByTestId("run-data-add"));
     }
-    expect(screen.queryByTestId("run-data-11-name")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("run-data-31-name")).not.toBeInTheDocument();
     // Visible, not masked, and not offered to the browser's password or autofill features.
-    const value = screen.getByTestId("run-data-10-value");
+    const value = screen.getByTestId("run-data-30-value");
     expect(value).toHaveAttribute("type", "text");
     expect(value).toHaveAttribute("autocomplete", "off");
     expect(value).toHaveAttribute("spellcheck", "false");
     await user.type(value, SENTINEL);
     expect(value).toHaveValue(SENTINEL);
-    expect(screen.getByTestId("run-data-limit")).toHaveTextContent("como máximo 10");
+    expect(screen.getByTestId("run-data-limit")).toHaveTextContent("como máximo 30");
     expect(screen.getByTestId("run-data-add")).toHaveAttribute("aria-disabled", "true");
 
-    await user.click(screen.getByTestId("run-data-10-remove"));
-    expect(screen.queryByTestId("run-data-10-name")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("run-data-30-remove"));
+    expect(screen.queryByTestId("run-data-30-name")).not.toBeInTheDocument();
     expect(screen.queryByTestId("run-data-limit")).not.toBeInTheDocument();
   });
 
@@ -637,8 +637,9 @@ describe("exports (X-23, AC-X12) and test data (X-27)", () => {
     await harness.user.type(screen.getByTestId("run-data-1-value"), SENTINEL);
     await harness.user.click(screen.getByTestId("run-start"));
     await tick(harness, 0);
-    // The value left the form and the page at the moment of sending.
-    expect(document.body.innerHTML).not.toContain(SENTINEL);
+    // Revised rule (X-82): the value stays in the session's test data editor, so it is not absent from the page any
+    // more. What must stay clean is the live region (announcements), the reports, the spec and the console.
+    expect(screen.getByTestId("live-region")).not.toHaveTextContent(SENTINEL);
     for (let second = 0; second < 25; second += 1) {
       await tick(harness, 1000);
     }
@@ -682,7 +683,7 @@ describe("exports (X-23, AC-X12) and test data (X-27)", () => {
     expect(text).toContain("no es un defecto confirmado");
     expect(screen.getByTestId("execution-export-status")).toHaveTextContent("informe-ejecucion-2026-12-17.txt");
 
-    for (const [label, content] of [["spec", spec], ["JSON", json], ["text", text], ["page", document.body.innerHTML], ["console", logged.join("\n")]] as const) {
+    for (const [label, content] of [["spec", spec], ["JSON", json], ["text", text], ["live region", screen.getByTestId("live-region").textContent], ["console", logged.join("\n")]] as const) {
       expect(content, label).not.toContain(SENTINEL);
     }
   });

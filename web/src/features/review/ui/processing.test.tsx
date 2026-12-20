@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MAX_WAIT_MS, type ReviewService } from "../../../features/review";
 import { TEST_DELAY_MS, renderApp, submitExample } from "../../../test/renderApp";
@@ -35,7 +35,8 @@ describe("processing (W-06..W-08)", () => {
     expect(screen.getByTestId("processing-heading")).toHaveFocus();
     const live = screen.getByTestId("live-region");
     expect(live).toHaveAttribute("aria-live", "polite");
-    expect(live).toHaveTextContent("Revisión en curso. Se espera entre 30 y 70 segundos.");
+    // The screen mounts after the previous one finished leaving; its announcement follows on the next frame.
+    await waitFor(() => expect(live).toHaveTextContent("Revisión en curso. Se espera entre 30 y 70 segundos."));
 
     await harness.advance(10_000);
     expect(live).toHaveTextContent("Revisión en curso. Se espera entre 30 y 70 segundos.");

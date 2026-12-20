@@ -184,10 +184,11 @@ describe("closure preview (CH-27)", () => {
       reject("F-002"),
       reject("F-003"),
     );
+    // F-003 is rejected: its question Q-F-003 (answered by answerProblem) is discarded with it and is not applied (CH-53).
     expect(buildClosurePreview(response, review, EMPTY_CHAIN, makeRequest())).toMatchObject({
       ready: true,
       confirmed: false,
-      answeredQuestions: 1,
+      answeredQuestions: 0,
       rejectedFindings: 2,
       confirmedAssumptions: 1,
       acceptedLimitations: [{ questionId: "Q-001", text: "Is there a minimum order?", findingIds: ["F-001"] }],
@@ -440,7 +441,8 @@ describe("CH-47, CH-49: the answers used and the note of an automatic closure", 
     const note = buildAutomaticClosureNote(response, review, chain);
     expect(note).toMatchObject({
       text: "Los casos se generaron automáticamente porque no quedaban preguntas ni problemas abiertos.",
-      answers: { current: 2, earlier: 2, total: 4 },
+      // The answer to the question of the rejected F-003 is not applied any more (CH-53): 1 now, 2 earlier.
+      answers: { current: 1, earlier: 2, total: 3 },
     });
     expect(note?.limitations).toEqual([{ kind: "minor_finding", findingId: "F-002", text: "Rounding is not defined." }]);
   });

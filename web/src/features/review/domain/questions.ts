@@ -3,7 +3,7 @@ import type { CompletedResponse, SourceRef } from "@contract";
 /** Longest answer, or assumption correction, the session accepts (W-31). */
 export const ANSWER_MAX_LENGTH = 1000;
 
-export type QuestionStatus = "pending" | "answered" | "not_applicable";
+export type QuestionStatus = "pending" | "answered" | "not_applicable" | "discarded";
 
 /**
  * Where an item comes from: the agent's list of questions (merged with the finding's own question
@@ -40,11 +40,19 @@ export interface QuestionReview {
   readonly answer: string;
   /** Explicit mark. It wins over the answer text, which is kept so the mark can be undone. */
   readonly notApplicable: boolean;
+  /**
+   * Set together with the rejection of the problem the question comes from (CH-52): the question is discarded and leaves
+   * the lists, the counters and the closure. The answer text is kept, so restoring brings everything back.
+   */
+  readonly discarded?: boolean;
 }
 
 export const PENDING_QUESTION: QuestionReview = { answer: "", notApplicable: false };
 
 export function questionStatus(review: QuestionReview): QuestionStatus {
+  if (review.discarded === true) {
+    return "discarded";
+  }
   if (review.notApplicable) {
     return "not_applicable";
   }
@@ -91,7 +99,9 @@ export interface QuestionCounts {
   readonly pending: number;
   readonly answered: number;
   readonly notApplicable: number;
+  /** Open for the person: pending, answered and "No aplica". A discarded question is not part of it (CH-52). */
   readonly total: number;
+  readonly discarded: number;
 }
 
 export interface AssumptionCounts {

@@ -1,6 +1,6 @@
 # Interfaz web
 
-La interfaz en el navegador del agente QA. Una persona pega una historia de usuario con sus criterios de aceptación, espera la revisión del agente y lee un resultado corto: un veredicto en lenguaje llano, unos pocos números y cuatro vistas. Contesta las preguntas, pide una historia mejorada, resuelve lo que queda abierto y **cierra la historia** para obtener los casos de prueba. Aprueba o rechaza cada propuesta y exporta el resultado.
+La interfaz en el navegador del agente QA. Una persona pega una historia de usuario con sus criterios de aceptación, espera la revisión del agente y lee un resultado corto: un veredicto en lenguaje llano, unos pocos números y cuatro vistas. Contesta las preguntas, pide una historia mejorada, resuelve lo que queda abierto y **cierra la historia** para obtener los casos de prueba. Comenta o rechaza los problemas, aprueba o rechaza los casos y exporta el resultado.
 
 > Todo lo que devuelve el agente es una **propuesta pendiente de revisión humana**. La aprobación existe solo dentro de la aplicación y en los archivos exportados.
 
@@ -39,11 +39,19 @@ Revisar -> Responder -> Proponer historia mejorada (mejorar + verificar) -> reso
 | **Entrada** | Título, historia, criterios, contexto, idioma y modelo. Ejemplos y la importación de un archivo están en un desplegable. Aviso permanente de "solo datos sintéticos". |
 | **Procesando** | El paso real ("Paso 1 de 2: redactando la historia mejorada"), el tiempo esperado y un botón para cancelar. |
 | **Cabecera del resultado** | Veredicto en una frase, cuatro números, la acción siguiente ("Siguiente: responder 3 preguntas") y dos botones (copiar preguntas pendientes y exportar). |
-| **Problemas** | Filas compactas ordenadas por severidad. Al abrir una se ven la cita resaltada en el texto, la explicación y su pregunta. Aprobar, rechazar y comentar. |
-| **Preguntas** | Una caja de respuesta por pregunta (hasta 1000 caracteres) y "No aplica". Los problemas mayores o bloqueantes **sin pregunta** aparecen aquí como "Problema sin pregunta". Más "Supuestos por confirmar". |
+| **Problemas** | Filas compactas ordenadas por severidad. Al abrir una se ven la cita resaltada en el texto, la explicación y su pregunta. **No se aprueban**: se comentan o se rechazan (ver «Problemas y preguntas» más abajo). |
+| **Preguntas** | Una caja de respuesta por pregunta (hasta 1000 caracteres) y "No aplica". Los problemas mayores o bloqueantes **sin pregunta** aparecen aquí como "Problema sin pregunta". Más "Supuestos por confirmar". Las preguntas de problemas descartados salen de la lista y quedan en «Descartados». |
 | **Historia mejorada** | Veredicto ("2 de 5 problemas resueltos, 1 nuevo, 3 sin resolver"), antes y después por criterio con el motivo de cada cambio, "Sigue sin decidir", y la verificación de cada problema original con su cita. |
 | **Casos de prueba** | Bloqueados hasta cerrar la historia, con la lista de lo que falta. Cuando existen: filas compactas y "Provisional · Depende de: Q-002" donde corresponda. |
 | **Cobertura** | Una sola tabla de criterios, con "Sin prueba" y su motivo. |
+
+### Problemas y preguntas (CH-50 a CH-55)
+
+- **Un problema no se aprueba.** Cada fila tiene solo **Rechazar** y **Comentar**; la barra de «Seleccionar varios» tiene solo **Rechazar selección** (con su confirmación). Los casos de prueba conservan Aprobar.
+- **Comentar** lleva a la pregunta de ese problema: cambia a la pestaña Preguntas, desplaza hasta la fila, pone el foco en su caja de respuesta, la marca un momento con un contorno (sin animación, también con movimiento reducido) y lo anuncia («Pregunta Q-001»). Un problema mayor o bloqueante sin pregunta lleva a su fila «Problema sin pregunta». Un problema menor sin pregunta abre el comentario en la misma fila, y ese comentario lo cuenta como revisado.
+- **Rechazar** descarta **a la vez** el problema y su pregunta, sin confirmación. Ambos salen de las listas, de los contadores y de las insignias de las pestañas, y quedan en un desplegable cerrado **«Descartados (n)»** de cada pestaña, marcados «Descartado» (problema) y «Descartada» (pregunta). **Restaurar**, desde cualquiera de las dos pestañas, devuelve **los dos** a pendiente (la respuesta que tenía la pregunta se conserva). Justo después de descartar aparece un aviso corto con **Deshacer** que se va al cambiar de pestaña o a los 10 segundos; el camino de vuelta siempre queda en «Descartados». Se anuncia por la región `aria-live`.
+- **Qué cambia después.** Un descartado nunca bloquea el cierre ni aparece como «sin pregunta» ni como pendiente. La pregunta descartada **sigue en `askedQuestions`** de la ronda siguiente, y a la mejora y a la verificación viaja como «No aplica» con la nota «Descartado por la persona: no debe resolverse en la historia.»; el problema descartado no se envía (el contrato no cambió). «N de M revisados» cuenta un problema cuando está descartado, cuando su pregunta está respondida o en «No aplica», o cuando tiene comentario y no tiene pregunta.
+- **Exportaciones.** El JSON marca el problema con `review.discarded: true` (su `decision` sigue siendo `rejected`) y su pregunta con `status: "discarded"`; solo si hay descartados aparece `counts.questions.discarded`. El Markdown dice «Descartado» y «Descartada», y el resumen cuenta «descartados». «Aprobado» no se escribe para un problema; un archivo viejo con un problema aprobado se sigue leyendo y se muestra «Aprobado», con la opción de deshacerlo. Los problemas nuevos de la verificación conservan su propia decisión.
 
 ### Cómo se llega a los casos
 

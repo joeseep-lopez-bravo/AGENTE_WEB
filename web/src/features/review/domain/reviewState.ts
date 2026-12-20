@@ -9,6 +9,7 @@ import {
   PENDING_QUESTION,
   UNREVIEWED_ASSUMPTION,
   buildQuestionItems,
+  findQuestionForFinding,
   questionStatus,
   type AssumptionCounts,
   type AssumptionReview,
@@ -140,6 +141,25 @@ export function applyBulkDecision(
   return selectedIds.reduce((next, id) => setDecision(next, kind, id, decision), state);
 }
 
+/**
+ * Decision on a problem (CH-50, CH-52). A problem is only discarded (`rejected`) or pending: the question it comes
+ * from follows it. Rejecting discards the question too; setting it back to pending restores both. Other decisions
+ * (an old file's approved problem) leave the question as it is.
+ */
+export function setFindingDecision(
+  state: ReviewState,
+  response: CompletedResponse,
+  findingId: string,
+  decision: ReviewDecision,
+): ReviewState {
+  const next = setDecision(state, "finding", findingId, decision);
+  if (decision === "approved") {
+    return next;
+  }
+  const question = findQuestionForFinding(buildQuestionItems(response), findingId);
+  return question === undefined ? next : setQuestionDiscarded(next, question.id, decision === "rejected");
+}
+
 export function getQuestionReview(state: ReviewState, id: string): QuestionReview {
   return state.questions[id] ?? PENDING_QUESTION;
 }
@@ -162,7 +182,11 @@ function updateQuestion(
     return state;
   }
   const next = change(current);
-  if (next.answer === current.answer && next.notApplicable === current.notApplicable) {
+  if (
+    next.answer === current.answer &&
+    next.notApplicable === current.notApplicable &&
+    (next.discarded ?? false) === (current.discarded ?? false)
+  ) {
     return state;
   }
   return { ...state, questions: { ...state.questions, [id]: next } };
@@ -187,6 +211,17 @@ export function setQuestionNotApplicable(
   notApplicable: boolean,
 ): ReviewState {
   return updateQuestion(state, id, (current) => ({ ...current, notApplicable }));
+}
+
+/** Discards or restores a question (CH-52). The answer text and the "No aplica" mark are kept. */
+export function setQuestionDiscarded(state: ReviewState, id: string, discarded: boolean): ReviewState {
+  return updateQuestion(state, id, (current) => {
+    if (discarded) {
+      return { ...current, discarded: true };
+    }
+    const { discarded: _discarded, ...rest } = current;
+    return rest;
+  });
 }
 
 function updateAssumption(
@@ -218,7 +253,7 @@ export function setAssumptionCorrection(state: ReviewState, id: string, correcti
 }
 
 export function countQuestions(state: ReviewState): QuestionCounts {
-  const counts = { pending: 0, answered: 0, notApplicable: 0 };
+  const counts = { pending: 0, answered: 0, notApplicable: 0, discarded: 0 };
   for (const review of Object.values(state.questions)) {
     const status = questionStatus(review);
     if (status === "not_applicable") {
@@ -253,12 +288,34 @@ export interface ReviewProgress {
   readonly total: number;
 }
 
-/** Progress of the human review: findings and test cases with a decision over all of them. Answers do not count. */
-export function reviewProgress(review: ReviewState): ReviewProgress {
-  const findings = countDecisions(review, "finding");
+/**
+ * Progress of the human review (CH-54). A test case counts when it has a decision. A problem counts when it is
+ * discarded or decided, or, given the `response`, when its question is answered or "No aplica", or when it was
+ * commented and has no question. Without the `response` the question links are unknown and only decisions count.
+ */
+export function reviewProgress(review: ReviewState, response?: CompletedResponse): ReviewProgress {
   const testCases = countDecisions(review, "testCase");
-  const total = findings.total + testCases.total;
-  return { decided: total - findings.pending - testCases.pending, total };
+  const items = response === undefined ? [] : buildQuestionItems(response);
+  let decidedFindings = 0;
+  const findingIds = Object.keys(review.findings);
+  for (const id of findingIds) {
+    const finding = review.findings[id];
+    if (finding === undefined) {
+      continue;
+    }
+    const question = findQuestionForFinding(items, id);
+    const status = question === undefined ? null : getQuestionStatus(review, question.id);
+    const reviewed =
+      finding.decision !== "pending" ||
+      status === "answered" ||
+      status === "not_applicable" ||
+      (question === undefined && response !== undefined && finding.comment.trim().length > 0);
+    if (reviewed) {
+      decidedFindings += 1;
+    }
+  }
+  const total = findingIds.length + testCases.total;
+  return { decided: decidedFindings + testCases.total - testCases.pending, total };
 }
 
 /**
@@ -408,11 +465,15 @@ export function applyReviewAction(
 ): ReviewState {
   switch (action.type) {
     case "set_decision":
-      return setDecision(state, action.kind, action.id, action.decision);
+      return action.kind === "finding"
+        ? setFindingDecision(state, response, action.id, action.decision)
+        : setDecision(state, action.kind, action.id, action.decision);
     case "set_comment":
       return setComment(state, action.kind, action.id, action.comment);
     case "bulk_decision":
-      return applyBulkDecision(state, action.kind, action.ids, action.decision);
+      return action.kind === "finding"
+        ? action.ids.reduce((next, id) => setFindingDecision(next, response, id, action.decision), state)
+        : applyBulkDecision(state, action.kind, action.ids, action.decision);
     case "edit_test_case": {
       const original = response.testCases.find((testCase) => testCase.id === action.id);
       return original === undefined ? state : editTestCase(state, original, action.patch);

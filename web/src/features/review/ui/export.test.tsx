@@ -40,12 +40,14 @@ describe("export (W-20, W-21, AC-W9)", () => {
     await runToCases(harness);
     const { user } = harness;
 
-    await user.click(screen.getByTestId("finding-f-001-approve"));
     await openTab(user, "test-cases");
+    await user.click(screen.getByTestId("test-case-tc-001-approve"));
     await user.click(screen.getByTestId("test-case-tc-002-reject"));
     await user.click(screen.getByTestId("test-case-tc-002-comment-toggle"));
     await user.type(screen.getByTestId("test-case-tc-002-comment"), "Falta el dato de negocio");
     await openExport(harness);
+    // With an approved case the approved-only scope is on by default; this test checks the whole review.
+    await user.click(screen.getByTestId("export-approved-only"));
     await user.type(screen.getByTestId("export-reviewer-name"), "Ana Pérez");
     expect(screen.getByTestId("export-statement")).toHaveTextContent("Revisión parcial");
     expect(screen.getByTestId("export-statement")).toHaveTextContent("Ana Pérez");
@@ -74,17 +76,19 @@ describe("export (W-20, W-21, AC-W9)", () => {
     const { user } = harness;
 
     await openTab(user, "problems");
+    // A problem is discarded (CH-52); its comment lives in the question, so the comment is on a test case here.
     await user.click(screen.getByTestId("finding-f-002-reject"));
-    await user.click(screen.getByTestId("finding-f-002-comment-toggle"));
-    await user.type(screen.getByTestId("finding-f-002-comment"), "No aplica");
+    await openTab(user, "test-cases");
+    await user.click(screen.getByTestId("test-case-tc-001-comment-toggle"));
+    await user.type(screen.getByTestId("test-case-tc-001-comment"), "No aplica");
     await openExport(harness);
     await user.click(screen.getByTestId("export-json"));
 
     expect(capture.downloads[0]).toMatch(/\.json$/);
     const document = JSON.parse(await capture.blobs[0]!.text()) as {
       header: { reviewer: string | null; model: string; contractVersion: string; date: string; dataClassification: string };
-      findings: { id: string; review: { decision: string; comment: string } }[];
-      testCases: unknown[];
+      findings: { id: string; review: { decision: string; comment: string; discarded?: boolean } }[];
+      testCases: { id: string; review: { decision: string; comment: string } }[];
     };
     expect(document.header.reviewer).toBeNull();
     expect(document.header.model).toBe("gpt-6.1-terra");
@@ -93,8 +97,10 @@ describe("export (W-20, W-21, AC-W9)", () => {
     expect(document.header.date).toBe("2026-12-17");
     expect(document.findings.find((finding) => finding.id === "F-002")?.review).toEqual({
       decision: "rejected",
-      comment: "No aplica",
+      comment: "",
+      discarded: true,
     });
+    expect(document.testCases.find((testCase) => testCase.id === "TC-001")?.review).toMatchObject({ comment: "No aplica" });
     expect(document.testCases).toHaveLength(17);
   });
 
@@ -205,7 +211,7 @@ describe("session (W-23, W-24, AC-W10)", () => {
     expect(beforeUnloadWarns()).toBe(false);
 
     await harness.user.click(screen.getByTestId("export-close"));
-    await harness.user.click(screen.getByTestId("finding-f-001-approve"));
+    await harness.user.click(screen.getByTestId("finding-f-001-reject"));
     expect(beforeUnloadWarns()).toBe(true);
 
     await openExport(harness);
@@ -216,9 +222,7 @@ describe("session (W-23, W-24, AC-W10)", () => {
   it("AC-W10: stores nothing in the browser after a full flow", async () => {
     const harness = renderApp();
     await runToResult(harness);
-    await harness.user.click(screen.getByTestId("finding-f-001-approve"));
-    await harness.user.click(screen.getByTestId("finding-f-001-comment-toggle"));
-    await harness.user.type(screen.getByTestId("finding-f-001-comment"), "Texto de prueba");
+    await harness.user.click(screen.getByTestId("finding-f-003-reject"));
     await openTab(harness.user, "questions");
     await answerQuestion(harness.user, "question-q-001", "Una respuesta");
     await openExport(harness);
@@ -234,7 +238,7 @@ describe("session (W-23, W-24, AC-W10)", () => {
     const harness = renderApp();
     await runToResult(harness);
     const { user } = harness;
-    await user.click(screen.getByTestId("finding-f-001-approve"));
+    await user.click(screen.getByTestId("finding-f-001-reject"));
 
     await user.click(screen.getByTestId("new-review"));
     const dialog = screen.getByRole("dialog");

@@ -409,11 +409,12 @@ describe("W-20: questions and assumptions in the export", () => {
     expect(md).toContain("\\<script\\>");
   });
 
-  it("W-21: answering questions does not change the human review progress or statement", () => {
+  it("CH-54 (was W-21): answering a question counts its problem as reviewed, and the statement follows the progress", () => {
     const before = buildExportDocument(input({ response: questionsResponse }));
     const after = buildExportDocument(withAnswers());
-    expect(after.header.reviewProgress).toEqual(before.header.reviewProgress);
-    expect(after.header.statement).toBe(before.header.statement);
+    expect(after.header.reviewProgress.total).toBe(before.header.reviewProgress.total);
+    expect(after.header.reviewProgress.decided).toBeGreaterThan(before.header.reviewProgress.decided);
+    expect(after.header.statement).not.toBe(before.header.statement);
   });
 
   it("W-20: the approved-only export has no questions but keeps the confirmation of the assumptions it uses", () => {
@@ -604,10 +605,11 @@ describe("chain export (CH-16, CH-18, CH-24, CH-28)", () => {
     expect(buildMarkdownExport(scoped)).toContain("**Provisional**");
   });
 
-  it("the human review statement follows the findings and cases that were decided, not the chain", () => {
+  it("the human review statement follows the findings and cases that were decided or answered, not the chain", () => {
     const doc = JSON.parse(buildJsonExport(chainInput()));
     expect(doc.header.reviewedByHuman).toBe(false);
-    expect(doc.header.reviewProgress).toEqual({ decided: 0, total: 3 });
+    // CH-54: F-001 has its question answered, so it counts as reviewed; nothing else was decided.
+    expect(doc.header.reviewProgress).toEqual({ decided: 1, total: 3 });
   });
 });
 

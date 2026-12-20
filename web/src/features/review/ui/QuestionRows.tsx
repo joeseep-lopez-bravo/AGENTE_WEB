@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   ASSUMPTION_STATE_LABEL,
   PROBLEM_WITHOUT_QUESTION_LABEL,
@@ -16,6 +16,9 @@ import { LimitedTextarea } from "./LimitedTextarea";
 import type { DispatchReview } from "./ReviewActions";
 import { testId } from "./ids";
 
+/** How long the jump highlight stays. Decoration only: nothing depends on it. */
+const QUESTION_HIGHLIGHT_MS = 2500;
+
 interface QuestionRowProps {
   readonly item: QuestionItem;
   readonly review: QuestionReview;
@@ -32,6 +35,7 @@ export const QuestionRow = memo(function QuestionRow({ item, review, focusToken,
   const status = questionStatus(review);
   const base = testId("question", item.id);
   const previousStatus = useRef(status);
+  const [highlighted, setHighlighted] = useState(false);
 
   useEffect(() => {
     if (previousStatus.current !== status) {
@@ -49,7 +53,12 @@ export const QuestionRow = memo(function QuestionRow({ item, review, focusToken,
       const field = fieldRef.current;
       field?.focus();
       field?.scrollIntoView?.({ block: "center" });
+      // A static outline, not an animation, so it also works with reduced motion. It is only a hint: it clears itself.
+      setHighlighted(true);
+      const timer = window.setTimeout(() => setHighlighted(false), QUESTION_HIGHLIGHT_MS);
+      return () => window.clearTimeout(timer);
     }
+    return undefined;
   }, [focusToken]);
 
   const notApplicable = status === "not_applicable";
@@ -58,7 +67,7 @@ export const QuestionRow = memo(function QuestionRow({ item, review, focusToken,
     ? `Cómo se resuelve ${item.findingId ?? item.id} (opcional)`
     : `Respuesta a ${item.id} (opcional)`;
   return (
-    <li className="question" data-test-id={base}>
+    <li className={highlighted ? "question question-highlight" : "question"} data-test-id={base}>
       <div className="question-head">
         {withoutQuestion ? (
           <span className="chip chip-source" data-test-id={testId(base, "kind")}>

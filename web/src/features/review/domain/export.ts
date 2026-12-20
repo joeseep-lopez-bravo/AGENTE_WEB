@@ -39,6 +39,7 @@ import {
   CHAIN_LABEL,
   CHANGE_KIND_LABEL,
   DECISION_LABEL,
+  FINDING_DECISION_LABEL,
   PRIORITY_LABEL,
   PROBLEM_WITHOUT_QUESTION_LABEL,
   QUESTION_STATUS_LABEL,
@@ -129,7 +130,12 @@ export interface ExportHeader {
 }
 
 export interface ExportedFinding extends Finding {
-  readonly review: { readonly decision: ReviewDecision; readonly comment: string };
+  readonly review: {
+    readonly decision: ReviewDecision;
+    readonly comment: string;
+    /** Present (true) only when the person discarded the problem (CH-55). `decision` stays `rejected`. */
+    readonly discarded?: true;
+  };
 }
 
 export interface ExportedTestCase extends TestCase {
@@ -216,8 +222,8 @@ export interface ExportDocument {
   readonly counts: {
     readonly findings: ReturnType<typeof countDecisions>;
     readonly testCases: ReturnType<typeof countDecisions>;
-    /** Omitted when the scope is `approved_test_cases`. */
-    readonly questions?: QuestionCounts;
+    /** Omitted when the scope is `approved_test_cases`. `discarded` is written only when some question was discarded. */
+    readonly questions?: Omit<QuestionCounts, "discarded"> & { readonly discarded?: number };
     /** Omitted when the scope is `approved_test_cases`. */
     readonly assumptions?: AssumptionCounts;
   };
@@ -358,7 +364,7 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
   const chain = input.chain ?? EMPTY_CHAIN;
   const withCases = hasCases(response, chain);
   const iso = input.exportedAt.toISOString();
-  const progress = reviewProgress(review);
+  const progress = reviewProgress(review, response);
   const approvedOnly = scope === "approved_test_cases";
 
   const testCases: ExportedTestCase[] = response.testCases
@@ -428,10 +434,17 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
     ...base,
     ...(improvement ?? {}),
     closure: exportClosure(response, review, chain),
-    counts: { ...base.counts, questions: countQuestions(review), assumptions: countAssumptions(review) },
+    counts: { ...base.counts, questions: exportedQuestionCounts(review), assumptions: countAssumptions(review) },
     findings: response.findings.map((finding) => {
       const item = getFindingReview(review, finding.id);
-      return { ...finding, review: { decision: item.decision, comment: item.comment } };
+      return {
+        ...finding,
+        review: {
+          decision: item.decision,
+          comment: item.comment,
+          ...(item.decision === "rejected" ? { discarded: true as const } : {}),
+        },
+      };
     }),
     questions: buildQuestionItems(response).map(({ listedByAgent: _listedByAgent, ...question }) => {
       const item = getQuestionReview(review, question.id);
@@ -441,6 +454,12 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
     testCases,
     coverageGaps: response.coverageGaps,
   };
+}
+
+/** Question counts as written in the file: `discarded` appears only when there is one, so older shapes stay as they were. */
+function exportedQuestionCounts(review: ReviewState): NonNullable<ExportDocument["counts"]["questions"]> {
+  const { discarded, ...counts } = countQuestions(review);
+  return discarded > 0 ? { ...counts, discarded } : counts;
 }
 
 export function buildJsonExport(input: ExportInput): string {
@@ -484,8 +503,8 @@ export function escapeMarkdownQuote(text: string): string {
     .join("\n");
 }
 
-function statusLine(decision: ReviewDecision, comment: string): string[] {
-  const lines = [`- Estado de la revisión: **${DECISION_LABEL[decision]}**`];
+function statusLine(decision: ReviewDecision, comment: string, labels: Readonly<Record<ReviewDecision, string>> = DECISION_LABEL): string[] {
+  const lines = [`- Estado de la revisión: **${labels[decision]}**`];
   lines.push(comment.trim().length > 0 ? `- Comentario: ${escapeMarkdown(comment)}` : "- Comentario: (sin comentario)");
   return lines;
 }
@@ -499,7 +518,7 @@ function renderFinding(finding: Finding, state: ReviewState): string[] {
   const lines = [
     `### ${finding.id}: ${CATEGORY_LABEL[finding.category]}, severidad ${SEVERITY_LABEL[finding.severity]}`,
     "",
-    ...statusLine(item.decision, item.comment),
+    ...statusLine(item.decision, item.comment, FINDING_DECISION_LABEL),
     `- Fuente: ${escapeMarkdown(formatSourceRef(finding.sourceRef))}`,
     "- Cita:",
     "",
@@ -730,14 +749,14 @@ export function buildMarkdownExport(input: ExportInput): string {
     "## Resumen",
     "",
     `- Valoración: ${ASSESSMENT_LABEL[response.assessment]}`,
-    `- Hallazgos: ${findingCounts.approved} aprobados, ${findingCounts.rejected} rechazados, ${findingCounts.pending} pendientes (de ${findingCounts.total})`,
+    `- Hallazgos: ${findingCounts.approved > 0 ? `${findingCounts.approved} aprobados, ` : ""}${findingCounts.rejected} descartados, ${findingCounts.pending} pendientes (de ${findingCounts.total})`,
     withCases
       ? `- Casos de prueba${header.casesStatus === "provisional" ? " (provisionales)" : ""}: ${caseCounts.approved} aprobados, ${caseCounts.rejected} rechazados, ${caseCounts.pending} pendientes (de ${caseCounts.total})`
       : `- Casos de prueba: sin generar (${CHAIN_LABEL.casesLocked.toLowerCase()})`,
     ...(doc.counts.questions === undefined
       ? []
       : [
-          `- Preguntas: ${doc.counts.questions.answered} respondidas, ${doc.counts.questions.notApplicable} no aplican, ${doc.counts.questions.pending} pendientes (de ${doc.counts.questions.total})`,
+          `- Preguntas: ${doc.counts.questions.answered} respondidas, ${doc.counts.questions.notApplicable} no aplican, ${doc.counts.questions.pending} pendientes${doc.counts.questions.discarded === undefined ? "" : `, ${doc.counts.questions.discarded} descartadas`} (de ${doc.counts.questions.total})`,
         ]),
     "",
     "## Historia enviada",

@@ -73,7 +73,7 @@ Abre <http://127.0.0.1:8787>. Para detener el servidor, `Ctrl+C`: las revisiones
 2. Pulsa **Revisar historia**. Tarda entre 30 y 70 segundos; puedes cancelar.
 3. Lee el veredicto, responde las preguntas en la pestaña **Preguntas** y pulsa **Proponer historia mejorada**.
 4. Cuando no queden preguntas ni problemas bloqueantes, los casos aparecen solos en **Casos de prueba**.
-5. Aprueba o rechaza cada propuesta y pulsa **Exportar** (Markdown o JSON).
+5. Rechaza lo que no sirve (un problema rechazado se descarta junto con su pregunta y se puede restaurar), aprueba o rechaza los casos y pulsa **Exportar** (Markdown o JSON).
 
 Si quieres elegir el modelo, el selector **Modelo** está en la pantalla de entrada (ver [Elegir el modelo](#elegir-el-modelo)).
 

@@ -9,19 +9,18 @@
   --color-topbar-border: rgba(255, 255, 255, 0.16);
   --color-topbar-text: #f8fafc;
   --color-topbar-muted: #cbd5e1;
+  --color-topbar-accent-bg: rgba(34, 211, 238, 0.16);
 
   /* Workspace canvas & surfaces */
   --color-bg: #f1f5f9;
   --color-text: #0f172a;
   --color-muted: #475569;
-  --color-brand: #1d4ed8;
   --color-link: #1d4ed8;
   --color-placeholder: #64748b;
 
   --color-surface: #ffffff;
   --color-surface-nested: #f8fafc;
   --color-surface-solid: #ffffff;
-  --color-header-bg: #0b132b;
   --color-neutral-bg: #e2e8f0;
   --color-neutral-soft: #eef2f7;
   --color-field-bg: #ffffff;
@@ -76,6 +75,7 @@
   --shadow-button-hover: 0 6px 16px rgba(29, 78, 216, 0.34);
   --shadow-focus: 0 0 0 3px rgba(29, 78, 216, 0.15);
   --shadow-dialog: 0 24px 56px rgba(11, 19, 43, 0.28), 0 6px 16px rgba(11, 19, 43, 0.1);
+  --shadow-emblem: 0 4px 14px rgba(8, 145, 178, 0.35);
 
   /* Shape & rhythm */
   --radius-dialog: 16px;
@@ -245,7 +245,7 @@ main[tabindex="-1"]:focus,
   border-radius: 10px;
   background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-cyan) 100%);
   color: var(--color-primary-text);
-  box-shadow: 0 4px 14px rgba(8, 145, 178, 0.35);
+  box-shadow: var(--shadow-emblem);
 }
 
 .app-emblem::after {
@@ -358,7 +358,7 @@ main[tabindex="-1"]:focus,
 }
 
 .phase-step.is-done .phase-step-num {
-  background: rgba(34, 211, 238, 0.16);
+  background: var(--color-topbar-accent-bg);
   border-color: var(--color-cyan-bright);
   color: var(--color-cyan-bright);
 }
@@ -376,7 +376,7 @@ main[tabindex="-1"]:focus,
   gap: 0.4rem;
   padding: 0.3rem 0.7rem;
   border-radius: var(--radius-pill);
-  background: rgba(34, 211, 238, 0.15);
+  background: var(--color-topbar-accent-bg);
   border: 1px solid var(--color-cyan-bright);
   color: var(--color-cyan-bright);
   font-size: 0.78rem;
@@ -1470,6 +1470,16 @@ textarea[readonly] {
   border-left: 4px solid var(--color-primary);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+/* Question reached from a problem (CH-51): a static outline, so it needs no motion and works with reduced motion. */
+.question-highlight {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.discarded {
+  margin-top: 1rem;
 }
 
 .row-main {

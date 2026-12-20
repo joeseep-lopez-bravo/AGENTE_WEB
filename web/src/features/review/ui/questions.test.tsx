@@ -72,8 +72,9 @@ describe("questions: answering (W-31, AC-W13)", () => {
 
     await openTab(user, "questions");
     expect(screen.getByTestId("question-q-001-answer")).toHaveValue("No hay mínimo.");
-    // The first result has no test cases (CH-25): the review progress counts the five problems only.
-    expect(screen.getByTestId("review-progress")).toHaveTextContent("0 de 5 revisados");
+    // The first result has no test cases (CH-25): the review progress counts the five problems only. Since CH-54 a
+    // problem whose question was answered counts as reviewed, so the one answered here is 1 of 5.
+    expect(screen.getByTestId("review-progress")).toHaveTextContent("1 de 5 revisados");
   });
 
   it("AC-W13: the link inside a problem jumps to that same question and focuses its answer field", async () => {
@@ -262,7 +263,7 @@ describe("questions: review again (W-33, W-35, AC-W15)", () => {
     expect(screen.getByTestId("count-problems")).toHaveTextContent("3 Problemas");
     // Fresh review: nothing carried over from round 1.
     expect(screen.getByTestId("review-progress")).toHaveTextContent("0 de 20 revisados");
-    expect(screen.getByTestId("result-heading")).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("result-heading")).toHaveFocus());
   });
 
   it("W-35: a round that changes nothing says so", async () => {
@@ -326,7 +327,7 @@ describe("questions: a later round that does not complete (W-35)", () => {
     const { user } = harness;
     await submitExample(harness);
     await waitFor(() => expect(screen.getByTestId("screen-result")).toBeInTheDocument());
-    await user.click(screen.getByTestId("finding-f-001-approve"));
+    await user.click(screen.getByTestId("finding-f-003-reject"));
     await openTab(user, "questions");
     await answerQuestion(user, "question-q-001", "Respuesta que se conserva.");
     await user.click(screen.getByTestId("questions-apply"));
@@ -337,7 +338,7 @@ describe("questions: a later round that does not complete (W-35)", () => {
     await user.click(screen.getByTestId("back-to-input"));
     expect(screen.getByTestId("screen-result")).toBeInTheDocument();
     expect(screen.queryByTestId("round-label")).not.toBeInTheDocument();
-    expect(screen.getByTestId("review-progress")).toHaveTextContent("1 de 22 revisados");
+    expect(screen.getByTestId("review-progress")).toHaveTextContent("2 de 22 revisados");
     await openTab(user, "questions");
     expect(screen.getByTestId("question-q-001-answer")).toHaveValue("Respuesta que se conserva.");
   });
@@ -394,7 +395,8 @@ describe("questions: review again is guarded (W-34, AC-W16)", () => {
     const { user } = harness;
     await submitExample(harness);
     await waitFor(() => expect(screen.getByTestId("screen-result")).toBeInTheDocument());
-    await user.click(screen.getByTestId("finding-f-001-approve"));
+    // CH-50: a problem is no longer approved; discarding F-003 is the decision that has not been exported.
+    await user.click(screen.getByTestId("finding-f-003-reject"));
     await openTab(user, "questions");
     await answerQuestion(user, "question-q-001", "Respuesta.");
 
