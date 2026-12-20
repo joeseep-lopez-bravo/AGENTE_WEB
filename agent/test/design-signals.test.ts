@@ -159,10 +159,15 @@ describe("a gap on a criterion that can be tested is repaired, one that cannot i
 
     expect(calls.map(kindOf)).toEqual(["analysis", "targeted", "design"]);
     expect(repairMessage).toContain("declared as coverage gaps but state a concrete value");
-    expect(repairMessage).toContain('AC-3 ("30 minutos"');
-    expect(repairMessage).not.toMatch(/AC-1 \(/);
-    expect(repairMessage).not.toMatch(/AC-4 \(/);
-    expect(repairMessage).toContain('record what is missing in "assumptions", not in a gap');
+    // Mechanical: it names the criterion by id and as written, asks for exactly one item citing it, and forbids the gap.
+    expect(repairMessage).toContain('AC-3: "La sesión expira después de 30 minutos de inactividad."');
+    expect(repairMessage).toContain('(evidence: "30 minutos"');
+    expect(repairMessage).toContain("emit exactly ONE new coverage item");
+    expect(repairMessage).toContain('"id":"<that id>"');
+    expect(repairMessage).toContain("Do NOT return a coverage gap");
+    expect(repairMessage).not.toContain('AC-1: "');
+    expect(repairMessage).not.toContain('AC-4: "');
+    expect(repairMessage).toContain('in "assumptions", not in a gap');
 
     // AC-3 has its items now and its gap is withdrawn; the two criteria that cannot be measured keep theirs (the golden key).
     const covered = new Set(response.meta.coverageItems!.flatMap((entry) => entry.sourceRefs.map((ref) => ref.id)));

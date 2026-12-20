@@ -222,7 +222,7 @@ describe("AC-K3: validators and the targeted repair", () => {
 
     expect(calls.map(kindOf)).toEqual(["analysis", "targeted", "design"]);
     expect(repairMessage).toContain("AC-3");
-    expect(repairMessage).not.toContain("AC-2");
+    expect(repairMessage).toContain('AC-3: "The session expires after 30 minutes');
     expect(repairMessage).not.toContain("main_flow");
     // The signals of the story (a limit) ask for what AC-3 needs, and nothing about the states it already has.
     expect(repairMessage).toContain("no boundary item exists");

@@ -94,6 +94,8 @@ export interface ItemValidationContext {
   readonly signals?: readonly TechniqueSignal[];
   /** The technique signals of each criterion's own text, by criterion id: a gap on one that has any is a gap on a testable criterion. */
   readonly criterionSignals?: ReadonlyMap<string, readonly TechniqueSignal[]>;
+  /** The text of each criterion by id: the repair messages quote it, so the model is told exactly which criterion to write. */
+  readonly criterionText?: ReadonlyMap<string, string>;
 }
 
 const criterionIdOf = (ref: SourceRef): string | undefined => (ref.kind === "acceptance_criterion" ? ref.id : undefined);
@@ -101,9 +103,23 @@ const criterionIdOf = (ref: SourceRef): string | undefined => (ref.kind === "acc
 const list = (values: readonly string[]) => values.join(", ");
 
 const MAX_EVIDENCE_WORDS = 4;
+const MAX_QUOTED_CRITERION = 200;
 /** The words that raised a signal, quoted and without repeats, for the message of a check. */
 const evidenceOf = (signals: readonly TechniqueSignal[]): string =>
   list([...new Set(signals.flatMap((signal) => signal.evidence))].slice(0, MAX_EVIDENCE_WORDS).map((word) => `"${word}"`));
+
+/** `AC-3: "the criterion as written"`, or only the id when the text is not known. */
+const asWritten = (id: string, context: Pick<ItemValidationContext, "criterionText">): string => {
+  const text = context.criterionText?.get(id);
+  return text === undefined ? id : `${id}: "${text.slice(0, MAX_QUOTED_CRITERION)}"`;
+};
+
+/**
+ * What a targeted repair asks for a criterion that has no item: one concrete item, no choices. The earlier wording
+ * ("add items, or declare a gap") was ignored by the model in 16 of 18 real repairs, and it moved criteria to gaps.
+ */
+const EMIT_ONE_ITEM =
+  'emit exactly ONE new coverage item with kind "acceptance", technique acceptance_criteria_based and sourceRefs [{"kind":"acceptance_criterion","id":"<that id>"}] that checks the criterion as written, and put any open question or conflict with another criterion in "assumptions", not in a gap';
 
 /**
  * The checks of the technique signals of the story (stage 1): a story that states numeric limits needs boundary items
@@ -111,27 +127,38 @@ const evidenceOf = (signals: readonly TechniqueSignal[]): string =>
  * message names the evidence words, so the model sees why the item is required. There is no check for partition items:
  * boundary values are derived from the partitions (ISTQB CTFL 4.0, 4.2.2), so requiring both fired the targeted repair
  * on most real outputs for no coverage gain. The prompt still encourages them.
+ *
+ * A decision signal that comes ONLY from a rule set (several criteria that give different outcomes for different values:
+ * shipping cost, loan eligibility) is recorded but does not ask for a repair: in the real runs the model ignored that
+ * repair every time (5 of 5), so it only cost a call. It stays in `failedChecks`, so the result is `partial`, never silent.
  */
-function validateSignals(items: readonly CoverageItem[], signals: readonly TechniqueSignal[]): FailedCheck[] {
+function validateSignals(items: readonly CoverageItem[], signals: readonly TechniqueSignal[], context: ItemValidationContext): FailedCheck[] {
   const has = (kind: CoverageItem["kind"], technique: CoverageItem["technique"]) => items.some((item) => item.kind === kind || item.technique === technique);
   const checks: FailedCheck[] = [];
-  const missing = (code: ItemCheckCode, message: string): void => {
-    checks.push({ code, message, ids: [], repairable: true, fixedByCode: false });
+  const missing = (code: ItemCheckCode, message: string, repairable = true): void => {
+    checks.push({ code, message, ids: [], repairable, fixedByCode: false });
   };
+  const criteriaWith = (kind: TechniqueSignal["kind"]): string[] =>
+    context.criteria.filter((id) => context.criterionSignals?.get(id)?.some((signal) => signal.kind === kind)).map((id) => asWritten(id, context));
   for (const signal of signals) {
     const words = evidenceOf([signal]);
     if (signal.kind === "boundary") {
       if (!has("boundary", "boundary_value_analysis")) {
+        const where = criteriaWith("boundary");
         missing(
           "missing_signal_boundary",
-          `The story states numeric limits, ranges or amounts (evidence: ${words}) but no boundary item exists. Add boundary items (kind "boundary", technique boundary_value_analysis): for each limit, one item on each side of the edge, both with the same "group".`,
+          `The story states numeric limits, ranges or amounts (evidence: ${words}) but no boundary item exists. Add boundary items (kind "boundary", technique boundary_value_analysis): for each limit, TWO items, one on each side of the edge, both with the same "group".${where.length === 0 ? "" : ` The limits are in: ${list(where)}.`}`,
         );
       }
     } else if (signal.kind === "decision") {
       if (!has("decision_rule", "decision_table")) {
+        const ruleSetOnly = signal.evidence.every((entry) => entry.startsWith("rule set"));
         missing(
           "missing_signal_decision",
-          `The story combines conditions that together decide an outcome (evidence: ${words}) but no decision-rule item exists. Add decision-rule items (kind "decision_rule", technique decision_table): one per feasible combination of conditions.`,
+          ruleSetOnly
+            ? `Several criteria give different outcomes for different values (evidence: ${words}) but no decision-rule item exists. No repair is requested for a rule set; a decision table (kind "decision_rule", technique decision_table, one item per feasible rule) would cover the combinations.`
+            : `The story combines conditions that together decide an outcome (evidence: ${words}) but no decision-rule item exists. Add decision-rule items (kind "decision_rule", technique decision_table): one per feasible combination of conditions.`,
+          !ruleSetOnly,
         );
       }
     } else if (!has("transition", "state_transition")) {
@@ -188,7 +215,7 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
   if (uncovered.length > 0) {
     checks.push({
       code: "criterion_uncovered",
-      message: `These acceptance criteria have no coverage item and no coverage gap: ${list(uncovered)}. Add at least one item for each, or declare a coverage gap with the reason only when the criterion has no observable outcome to check.`,
+      message: `These acceptance criteria have no coverage item and no coverage gap. For EACH one, ${EMIT_ONE_ITEM}; only when a criterion has no observable outcome at all (unmeasurable, an absolute) return it in coverageGaps with the reason instead:\n${uncovered.map((id) => `  - ${asWritten(id, context)}`).join("\n")}`,
       ids: uncovered,
       repairable: true,
       fixedByCode: false,
@@ -199,10 +226,10 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
   // with open questions: the open detail belongs in the assumptions. Deterministic: it reads the criterion's own text.
   const gappedButTestable = context.criteria.filter((id) => gapped.has(id) && !cited.has(id) && (context.criterionSignals?.get(id)?.length ?? 0) > 0);
   if (gappedButTestable.length > 0) {
-    const described = gappedButTestable.map((id) => `${id} (${evidenceOf(context.criterionSignals?.get(id) ?? [])})`);
+    const described = gappedButTestable.map((id) => `  - ${asWritten(id, context)} (evidence: ${evidenceOf(context.criterionSignals?.get(id) ?? [])})`);
     checks.push({
       code: "criterion_declared_gap_but_testable",
-      message: `These criteria are declared as coverage gaps but state a concrete value, rule or state change, so they can be tested: ${list(described)}. Add items for them and record what is missing in "assumptions", not in a gap.`,
+      message: `These criteria are declared as coverage gaps but state a concrete value, rule or state change, so they can be tested. For EACH one, ${EMIT_ONE_ITEM}. Do NOT return a coverage gap for any of them:\n${described.join("\n")}`,
       ids: gappedButTestable,
       repairable: true,
       fixedByCode: false,
@@ -272,7 +299,7 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
     });
   }
 
-  checks.push(...validateSignals(items, context.signals ?? []));
+  checks.push(...validateSignals(items, context.signals ?? [], context));
 
   return checks;
 }

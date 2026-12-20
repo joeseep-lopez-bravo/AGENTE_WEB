@@ -14,7 +14,7 @@ import {
 } from "../contract/index.js";
 import { failedResponse, invalidInput, modelFor, runWithRepair, type OperationDeps, type Parsed } from "../chain/runner.js";
 import { evaluateGate } from "../gate/index.js";
-import { renderKnowledge, routeKnowledge, storyText, techniqueSignals } from "../knowledge/router.js";
+import { renderKnowledge, routeKnowledge, storyText, techniqueSignals, type TechniqueSignal } from "../knowledge/router.js";
 import { dropNulls, extractJson } from "../review/output.js";
 import { Tally, buildMeta, targetedRepairCall, type StageEnv, type StageResult } from "./context.js";
 import { canonicalizeItems, pruneRedundantItems, type PrunedItem } from "./normalize.js";
@@ -101,6 +101,20 @@ export function parseStage1(content: string, request: ReviewRequest): Parsed<Sta
 
 const sameGap = (a: CoverageGap, b: CoverageGap) => a.sourceRef.kind === b.sourceRef.kind && (a.sourceRef.id ?? "") === (b.sourceRef.id ?? "");
 
+const NUMBER_IN_TEXT = /\d+(?:[.,]\d+)?/;
+
+/**
+ * What a criterion's own text says it can be tested with: the router's technique signals, and, when it has none, a bare
+ * number. "Applicants with a credit score of 700 or more are approved" names no unit and no limit word, so the router
+ * sees nothing, but a criterion that states a value is testable: a gap on it is a gap on a testable criterion (real v3 run).
+ */
+function signalsOfCriterion(text: string): TechniqueSignal[] {
+  const found = techniqueSignals(text);
+  if (found.length > 0) return found;
+  const number = NUMBER_IN_TEXT.exec(text)?.[0];
+  return number === undefined ? [] : [{ kind: "boundary", evidence: [number] }];
+}
+
 /** The union of two gap lists: one entry per source, the first reason wins. */
 const mergeGaps = (first: readonly CoverageGap[], second: readonly CoverageGap[]): CoverageGap[] => [
   ...first,
@@ -144,7 +158,8 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
 
   // What the story's own words call for (K-07): the router's signals, read once; the validators require their items.
   const signals = techniqueSignals(storyText(request));
-  const criterionSignals = new Map(request.acceptanceCriteria.map((criterion) => [criterion.id, techniqueSignals(criterion.text)] as const));
+  const criterionSignals = new Map(request.acceptanceCriteria.map((criterion) => [criterion.id, signalsOfCriterion(criterion.text)] as const));
+  const criterionText = new Map(request.acceptanceCriteria.map((criterion) => [criterion.id, criterion.text] as const));
   const keepTransitions = signals.some((signal) => signal.kind === "state");
   /** Canonical order and ids, then the smallest sufficient set: what the code removes is kept in `pruned`, never silently. */
   const pruned: PrunedItem[] = [];
@@ -164,7 +179,7 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
   let items = settle(run.value.output.coverageItems, gaps);
   let assumptions = run.value.output.assumptions;
   const validate = (current: readonly CoverageItem[], currentGaps: readonly CoverageGap[]) =>
-    validateCoverageItems(current, { criteria, gaps: currentGaps.map((gap) => gap.sourceRef), signals, criterionSignals });
+    validateCoverageItems(current, { criteria, gaps: currentGaps.map((gap) => gap.sourceRef), signals, criterionSignals, criterionText });
 
   let checks = validate(items, gaps);
   const repairProblems: string[] = [];
@@ -181,10 +196,10 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
       // The items that exist stay; the new ones are appended, and the canonical order gives everything its final id.
       const merged = [...items, ...outcome.value.coverageItems];
       const mergedGaps = mergeGaps(gaps, outcome.value.coverageGaps);
-      // A gap the analysis declared on a testable criterion is withdrawn once the criterion has its items.
-      const withdrawn = new Set(toRepair.filter((check) => check.code === "criterion_declared_gap_but_testable").flatMap((check) => check.ids));
-      const citedNow = new Set(merged.flatMap((item) => item.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : undefined))));
-      gaps = mergedGaps.filter((gap) => !(gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && withdrawn.has(gap.sourceRef.id) && citedNow.has(gap.sourceRef.id)));
+      // A gap and an item for the same criterion contradict each other: once the repair gave a criterion an item, the gap is
+      // withdrawn by the program, whether or not the model repeated or dropped it.
+      const citedByRepair = new Set(outcome.value.coverageItems.flatMap((item) => item.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : undefined))));
+      gaps = mergedGaps.filter((gap) => !(gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && citedByRepair.has(gap.sourceRef.id)));
       items = settle(merged, gaps);
       // What the repair says is missing goes where the policy puts it: in the assumptions the new items rely on.
       const known = new Set(assumptions.map((assumption) => assumption.id));

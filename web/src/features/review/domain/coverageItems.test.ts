@@ -43,6 +43,10 @@ describe("describeCoverageCheck (K-11): the check codes of the validators, in pl
     "duplicate_case_for_item",
     "technique_mismatch",
     "source_refs_outside_item",
+    "criterion_declared_gap_but_testable",
+    "missing_signal_boundary",
+    "missing_signal_decision",
+    "missing_signal_transition",
   ] as const;
 
   it.each(KNOWN)("has its own sentence for %s, and the sentence does not repeat the agent's English", (code) => {

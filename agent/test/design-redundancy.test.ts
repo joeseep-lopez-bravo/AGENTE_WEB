@@ -156,12 +156,16 @@ describe("the same condition is not tested three ways (login-ambiguous, real v2 
     expect(response.meta.coverageItems!.filter((entry) => entry.sourceRefs.some((ref) => ref.id === "AC-3"))).toHaveLength(2);
   });
 
-  it("asks for the smallest sufficient set in the prompt", () => {
-    expect(ANALYSIS_STAGE_PROMPT).toContain("The smallest sufficient set");
-    expect(ANALYSIS_STAGE_PROMPT).toContain("never cover the same condition with two techniques");
-    expect(ANALYSIS_STAGE_PROMPT).toContain("do not add partition items for classes the boundary pairs hit");
-    expect(ANALYSIS_STAGE_PROMPT).toContain("never to restate a threshold");
-    expect(ANALYSIS_STAGE_PROMPT).toContain("Write NO item for a criterion you declare as a gap");
+  it("asks for every criterion in the prompt and never licenses an omission: minimality is enforced in code, not asked of the model", () => {
+    // Round 3 added "write NO item for a gap or contradictory criterion" and "stop as soon as...": the real run lost
+    // coverage (96% -> 58%) because the model dropped criteria to stay small. These phrases must not come back.
+    for (const phrase of ["Write NO item", "smallest sufficient", "Stop as soon", "keep the list as short", "contradictory or untestable"]) {
+      expect(ANALYSIS_STAGE_PROMPT.toLowerCase()).not.toContain(phrase.toLowerCase());
+    }
+    expect(ANALYSIS_STAGE_PROMPT).toContain("Write at least one coverage item for EVERY acceptance criterion");
+    expect(ANALYSIS_STAGE_PROMPT).toContain("never skip a criterion, and never move a criterion to coverageGaps, to keep the list short");
+    expect(ANALYSIS_STAGE_PROMPT).toContain("A conflict between criteria is not a reason to skip one");
+    expect(ANALYSIS_STAGE_PROMPT).toContain("Redundant items are removed by the program");
   });
 });
 
@@ -195,8 +199,7 @@ describe("the item ceiling is a ceiling, calibrated on the single-call baseline"
   });
 
   it("tells the model the ceiling and that it is not a target", () => {
-    expect(ANALYSIS_STAGE_PROMPT).toContain("The ceiling is 3*N + 2 (4*N + 2 when a decision table applies): a ceiling, not a target");
-    expect(ANALYSIS_STAGE_PROMPT).toContain("Stop as soon as each criterion is covered");
+    expect(ANALYSIS_STAGE_PROMPT).toContain("at most 3*N + 2 (4*N + 2 when a decision table applies); this is a ceiling, not a target");
   });
 });
 
@@ -239,7 +242,7 @@ describe("the decision signal fires for rule sets and only for them (the real st
     expect(techniqueSignals(rules(["rejected", "approved", "rejected"])).map((signal) => signal.kind)).toContain("decision");
   });
 
-  it("makes the analysis repair a rule set that has no decision-rule item, asking for decision rules and nothing else", async () => {
+  it("records a rule set without decision rules but does NOT spend a repair on it: in the real runs the model ignored it 5 times of 5", async () => {
     const items = [
       spec("main_flow", "acceptance_criteria_based", [story], "A shopper sees the shipping cost"),
       spec("boundary", "boundary_value_analysis", [ac(1)], "An order of exactly 50.00", "free standard shipping"),
@@ -248,23 +251,26 @@ describe("the decision signal fires for rule sets and only for them (the real st
       spec("acceptance", "acceptance_criteria_based", [ac(3)], "Express over 50.00 costs 4.99"),
       spec("acceptance", "acceptance_criteria_based", [ac(4)], "The cost is shown before confirming"),
     ];
-    const rules = [spec("decision_rule", "decision_table", [ac(1), ac(2), ac(3)], "Standard, order over 50.00: free"), spec("decision_rule", "decision_table", [ac(1), ac(2), ac(3)], "Express, order over 50.00: 4.99")];
-    let repairMessage = "";
-    const { client, calls } = scriptedClient((call) => {
-      const kind = kindOf(call);
-      if (kind === "analysis") return analysisReply(items);
-      if (kind === "targeted") {
-        repairMessage = call.messages[call.messages.length - 1]!.content;
-        return analysisReply(rules);
-      }
-      return designFromPrompt(call);
-    });
+    const { client, calls } = scriptedClient((call) => (kindOf(call) === "analysis" ? analysisReply(items) : designFromPrompt(call)));
     const response = completed(await reviewStory(casesOf("shipping-cost"), baseDeps(client)));
-    expect(calls.map(kindOf)).toEqual(["analysis", "targeted", "design"]);
-    expect(repairMessage).toContain("no decision-rule item exists");
-    expect(repairMessage).toContain("rule set");
-    expect(response.meta.coverageItems!.filter((entry) => entry.kind === "decision_rule")).toHaveLength(2);
-    expect(response.meta.coverage!.status).toBe("complete");
+    expect(calls.map(kindOf)).toEqual(["analysis", "design"]);
+    expect(response.meta.repairs).toBe(0);
+    // Never silent: the result says it, and it is partial.
+    expect(response.meta.coverage!.status).toBe("partial");
+    expect(response.meta.coverage!.failedChecks!.join("\n")).toContain("missing_signal_decision");
+    expect(response.meta.coverage!.failedChecks!.join("\n")).toContain("No repair is requested for a rule set");
+    expect(response.testCases).toHaveLength(items.length);
+  });
+
+  it("is complete when the analysis already has the decision rules, and still asks for a repair when the evidence is joined conditions", () => {
+    const ruleSet = techniqueSignals(storyText(example("shipping-cost") as never));
+    const joined = techniqueSignals("Si el cliente es gold y el cupón es válido, se aplica el descuento.");
+    const main = item("CI-001", "main_flow", "acceptance_criteria_based", [story], "Main");
+    const decisionRule = (id: string) => item(id, "decision_rule", "decision_table", [ac(1)], `Rule ${id}`);
+    const decisionCheck = (signals: TechniqueSignal[], items: CoverageItem[]) => validateCoverageItems(items, { criteria: ["AC-1"], gaps: [], signals }).find((check) => check.code === "missing_signal_decision");
+    expect(decisionCheck(ruleSet, [main])).toMatchObject({ repairable: false, fixedByCode: false });
+    expect(decisionCheck(joined, [main])).toMatchObject({ repairable: true });
+    expect(decisionCheck(ruleSet, [main, decisionRule("CI-002"), decisionRule("CI-003")])).toBeUndefined();
   });
 });
 
