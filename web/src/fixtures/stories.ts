@@ -1,31 +1,53 @@
 import { ReviewRequestSchema, type ReviewRequest } from "@contract";
-import discountRules from "./stories/discount-rules.json";
-import loginAmbiguous from "./stories/login-ambiguous.json";
-import noCriteria from "./stories/no-criteria.json";
+import saucedemoLoginExitoso from "./stories/saucedemo-login-exitoso.json";
+import saucedemoErroresLogin from "./stories/saucedemo-errores-login.json";
+import saucedemoLogoutAcceso from "./stories/saucedemo-logout-acceso.json";
+import saucedemoCatalogoCarrito from "./stories/saucedemo-catalogo-carrito.json";
+import saucedemoCheckoutDatos from "./stories/saucedemo-checkout-datos.json";
+import saucedemoCompraCompleta from "./stories/saucedemo-compra-completa.json";
 
 export interface ExampleStory {
-  readonly id: "discount-rules" | "login-ambiguous" | "no-criteria";
-  /** Spanish label for the "cargar ejemplo" picker (W-04). */
+  readonly id: string;
+  /** Spanish label for the "cargar ejemplo" picker (W-04). It starts with the level: Básico, Intermedio or Avanzado. */
   readonly label: string;
   readonly request: ReviewRequest;
 }
 
-/** Example stories for W-04. They fit within the W-02 limits as they are. */
+/**
+ * Example stories for W-04: the public practice site https://www.saucedemo.com/, from a basic story to an advanced
+ * one. Every behavior and every message text in them was observed on the live site. They fit within the W-02 limits
+ * as they are, and are the only stories a person is offered.
+ */
 export const EXAMPLE_STORIES: readonly ExampleStory[] = [
   {
-    id: "discount-rules",
-    label: "Descuentos automáticos en el pago (reglas de negocio, en inglés)",
-    request: ReviewRequestSchema.parse(discountRules),
+    id: "saucedemo-login-exitoso",
+    label: "Básico - Inicio de sesión exitoso en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoLoginExitoso),
   },
   {
-    id: "login-ambiguous",
-    label: "Inicio de sesión (ambigua y contradictoria, en español)",
-    request: ReviewRequestSchema.parse(loginAmbiguous),
+    id: "saucedemo-errores-login",
+    label: "Básico - Errores de inicio de sesión en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoErroresLogin),
   },
   {
-    id: "no-criteria",
-    label: "Exportar transacciones (sin criterios de aceptación)",
-    request: ReviewRequestSchema.parse(noCriteria),
+    id: "saucedemo-logout-acceso",
+    label: "Intermedio - Cierre de sesión y acceso sin autenticar en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoLogoutAcceso),
+  },
+  {
+    id: "saucedemo-catalogo-carrito",
+    label: "Intermedio - Catálogo: ordenar productos y usar el carrito en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoCatalogoCarrito),
+  },
+  {
+    id: "saucedemo-checkout-datos",
+    label: "Avanzado - Validación de los datos de envío del checkout en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoCheckoutDatos),
+  },
+  {
+    id: "saucedemo-compra-completa",
+    label: "Avanzado - Compra completa con resumen de importes en SauceDemo",
+    request: ReviewRequestSchema.parse(saucedemoCompraCompleta),
   },
 ];
 

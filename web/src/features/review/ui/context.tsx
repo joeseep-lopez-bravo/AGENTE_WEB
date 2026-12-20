@@ -2,6 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import {
   initialRunState,
   type Clock,
+  type ExampleStory,
   type ModelChoice,
   type ModelChoiceState,
   type RunController,
@@ -26,6 +27,8 @@ export interface SessionApi {
   readonly runs: RunApi | null;
   /** The execution test data of the session: memory only, cleared by "Nueva revisión" and by "Borrar datos" (X-82). */
   readonly testData: TestDataStore;
+  /** The stories the "Probar con un ejemplo" picker offers. Absent means the product's own list. */
+  readonly examples?: readonly ExampleStory[];
 }
 
 export interface RunApi {

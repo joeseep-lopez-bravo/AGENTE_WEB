@@ -1,0 +1,31 @@
+{
+  "title": "Inicio de sesión exitoso en SauceDemo",
+  "story": "Como cliente de la tienda Swag Labs, quiero iniciar sesión con mi usuario y mi contraseña, para ver el catálogo de productos y empezar a comprar.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "text": "La página https://www.saucedemo.com/ muestra los campos \"Username\" y \"Password\" y el botón \"Login\"."
+    },
+    {
+      "id": "AC-2",
+      "text": "Al ingresar el usuario \"standard_user\" con la contraseña \"secret_sauce\" y pulsar \"Login\", la aplicación navega a https://www.saucedemo.com/inventory.html."
+    },
+    {
+      "id": "AC-3",
+      "text": "La página de productos muestra el título \"Products\"."
+    },
+    {
+      "id": "AC-4",
+      "text": "La página de productos muestra 6 productos, cada uno con su nombre, su precio y el botón \"Add to cart\"."
+    },
+    {
+      "id": "AC-5",
+      "text": "Al iniciar sesión, el ícono del carrito no muestra ningún contador de productos."
+    }
+  ],
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Usuarios de prueba: standard_user, locked_out_user, problem_user, performance_glitch_user, error_user y visual_user. La contraseña de todos es secret_sauce. Este flujo usa standard_user.",
+  "language": "es",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}

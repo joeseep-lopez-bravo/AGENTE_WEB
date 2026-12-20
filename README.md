@@ -69,7 +69,7 @@ Abre <http://127.0.0.1:8787>. Para detener el servidor, `Ctrl+C`: las revisiones
 
 ### Tu primera revisión
 
-1. En la pantalla de entrada, abre **"Probar con un ejemplo o importar un archivo"** y elige uno (por ejemplo "Inicio de sesión"), o escribe tu propia historia.
+1. En la pantalla de entrada, abre **"Probar con un ejemplo o importar un archivo"** y elige uno de los seis ejemplos de [SauceDemo](https://www.saucedemo.com/) (van de «Básico - Inicio de sesión exitoso en SauceDemo» a «Avanzado - Compra completa con resumen de importes en SauceDemo»), o escribe tu propia historia.
 2. Pulsa **Revisar historia**. Tarda entre 30 y 70 segundos; puedes cancelar.
 3. Lee el veredicto, responde las preguntas en la pestaña **Preguntas** y pulsa **Proponer historia mejorada**.
 4. Cuando no queden preguntas ni problemas bloqueantes, los casos aparecen solos en **Casos de prueba**.
@@ -117,7 +117,7 @@ Todos se ejecutan en la raíz del repositorio.
 | `npm run build` | Compila el agente, luego la web y luego el servidor. El orden importa: el servidor depende del build del agente y sirve el de la web. |
 | `npm test` | Ejecuta las tres suites de pruebas. Todas usan simulaciones: ninguna llama a ICA. |
 | `npm start` | `npm run build` y arranca el servidor. |
-| `npm run smoke` | Con el servidor en marcha, envía el ejemplo con una credencial y espera `blocked`. No gasta tokens. |
+| `npm run smoke` | Con el servidor en marcha, envía el ejemplo `authorization-gate` (datos autorizados sin modelo aprobado) y espera `blocked`. No gasta tokens. |
 
 ### Comprobación rápida (smoke)
 

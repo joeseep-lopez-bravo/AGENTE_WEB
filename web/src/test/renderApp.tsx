@@ -2,7 +2,9 @@ import { act, render, screen, type RenderResult } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { App } from "../App";
 import type { ModelCatalogService, ReviewService, RunService, ScenarioId } from "../features/review";
+import type { ExampleStory } from "../features/review";
 import { createFakeClock, type FakeClock } from "./fakeClock";
+import { RECORDED_EXAMPLES } from "./recordedExamples";
 
 export interface AppHarness extends RenderResult {
   readonly user: UserEvent;
@@ -26,6 +28,8 @@ interface HarnessOptions {
   readonly showScenarioSelector?: boolean;
   /** The automatic generation of cases (CH-48). Off in the harness, so the manual flow tests stay stable; on in `App`. */
   readonly autoCases?: boolean;
+  /** The picker's stories. Defaults to the stories the recorded fixtures quote; pass `EXAMPLE_STORIES` for the product's list. */
+  readonly examples?: readonly ExampleStory[];
 }
 
 export const TEST_DELAY_MS = 3000;
@@ -40,6 +44,7 @@ export function renderApp(options: HarnessOptions = {}): AppHarness {
       modelCatalog={options.modelCatalog ?? NO_MODEL_CATALOG}
       delayMs={options.delayMs ?? TEST_DELAY_MS}
       autoCases={options.autoCases ?? false}
+      examples={options.examples ?? RECORDED_EXAMPLES}
       {...(options.scenario === undefined ? {} : { initialScenarioId: options.scenario })}
       {...(options.service === undefined ? {} : { service: options.service })}
       {...(options.runService === undefined ? {} : { runService: options.runService })}

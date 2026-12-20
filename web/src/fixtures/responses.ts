@@ -9,7 +9,12 @@ import blockedAuthorization from "./responses/blocked-authorization.json";
 import failedRetryable from "./responses/failed-retryable.json";
 import failedPermanent from "./responses/failed-permanent.json";
 import invalidContract from "./responses/invalid-contract.json";
+import completedSaucedemoBasic from "./responses/completed-saucedemo-basic.json";
+import completedSaucedemoAdvanced from "./responses/completed-saucedemo-advanced.json";
 import loginQuoteVariants from "./stories/login-quote-variants.json";
+import recordedDiscountRules from "./stories/discount-rules.json";
+import recordedLoginAmbiguous from "./stories/login-ambiguous.json";
+import recordedNoCriteria from "./stories/no-criteria.json";
 
 // Developer-only data for the scenario selector and the tests. Nothing in the product imports this
 // module (the example stories live in `stories.ts`), so a production bundle does not contain it.
@@ -27,8 +32,18 @@ export const blockedAuthorizationResponse: unknown = blockedAuthorization;
 export const failedRetryableResponse: unknown = failedRetryable;
 export const failedPermanentResponse: unknown = failedPermanent;
 export const invalidContractResponse: unknown = invalidContract;
+export const completedSaucedemoBasicResponse: unknown = completedSaucedemoBasic;
+export const completedSaucedemoAdvancedResponse: unknown = completedSaucedemoAdvanced;
 
 export const loginQuoteVariantsRequest = /* @__PURE__ */ ReviewRequestSchema.parse(loginQuoteVariants);
+/**
+ * The three stories the recorded responses above were produced from (their quotes are in these texts). They used to
+ * be the picker's examples; the picker now offers SauceDemo stories (`stories.ts`), so these are kept only as the
+ * requests of the recorded scenarios and of the tests, never offered to a person.
+ */
+export const recordedDiscountRulesRequest = /* @__PURE__ */ ReviewRequestSchema.parse(recordedDiscountRules);
+export const recordedLoginAmbiguousRequest = /* @__PURE__ */ ReviewRequestSchema.parse(recordedLoginAmbiguous);
+export const recordedNoCriteriaRequest = /* @__PURE__ */ ReviewRequestSchema.parse(recordedNoCriteria);
 
 /**
  * Synthetic data only. Responses are the raw (unvalidated) bodies a service would
@@ -47,6 +62,8 @@ export const RESPONSE_FIXTURES = {
   failedRetryable: failedRetryableResponse,
   failedPermanent: failedPermanentResponse,
   invalidContract: invalidContractResponse,
+  completedSaucedemoBasic: completedSaucedemoBasicResponse,
+  completedSaucedemoAdvanced: completedSaucedemoAdvancedResponse,
 } as const;
 
 /** Requests that match the hand-made scenarios. Not offered as examples. */

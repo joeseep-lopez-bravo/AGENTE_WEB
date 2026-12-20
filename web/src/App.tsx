@@ -7,7 +7,9 @@ import {
   createTestDataStore,
   systemClock,
   DEFAULT_FIXTURE_DELAY_MS,
+  EXAMPLE_STORIES,
   type Clock,
+  type ExampleStory,
   type ModelCatalogService,
   type ReviewService,
   type RunService,
@@ -45,6 +47,8 @@ export interface AppProps {
   readonly showScenarioSelector?: boolean;
   /** Starting value of the automatic generation of cases (CH-48). On by default; the person can turn it off. */
   readonly autoCases?: boolean;
+  /** The stories of the "Probar con un ejemplo" picker. Defaults to the product's SauceDemo examples. */
+  readonly examples?: readonly ExampleStory[];
 }
 
 export function App({
@@ -57,6 +61,7 @@ export function App({
   maxWaitMs,
   showScenarioSelector = true,
   autoCases = true,
+  examples = EXAMPLE_STORIES,
 }: AppProps) {
   const [{ api, catalogService }] = useState(() => {
     let fixtures: DevFixtures | null = null;
@@ -92,6 +97,7 @@ export function App({
           ? null
           : { service: effectiveRunService, controller: createRunController({ service: effectiveRunService, clock, modelChoice }) },
       testData: createTestDataStore(),
+      examples,
     };
     return { api: sessionApi, catalogService: modelCatalog ?? fixtures?.modelCatalog ?? NO_MODEL_CATALOG };
   });

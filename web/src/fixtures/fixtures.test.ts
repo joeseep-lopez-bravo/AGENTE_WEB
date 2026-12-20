@@ -17,6 +17,8 @@ const conforming = {
   blockedAuthorization: RESPONSE_FIXTURES.blockedAuthorization,
   failedRetryable: RESPONSE_FIXTURES.failedRetryable,
   failedPermanent: RESPONSE_FIXTURES.failedPermanent,
+  completedSaucedemoBasic: RESPONSE_FIXTURES.completedSaucedemoBasic,
+  completedSaucedemoAdvanced: RESPONSE_FIXTURES.completedSaucedemoAdvanced,
 };
 
 function parseCompleted(body: unknown): CompletedResponse {
@@ -157,9 +159,71 @@ describe("fixture quotes against their matching request", () => {
   });
 });
 
-describe("example stories (W-04, W-02)", () => {
-  it("offers the three expected examples", () => {
-    expect(EXAMPLE_STORIES.map((story) => story.id)).toEqual(["discount-rules", "login-ambiguous", "no-criteria"]);
+describe("example stories (W-04, W-02): the SauceDemo set", () => {
+  const LEVEL = /^(Básico|Intermedio|Avanzado) - /;
+  const SITE = "https://www.saucedemo.com/";
+  const levelOf = (label: string) => ["Básico", "Intermedio", "Avanzado"].indexOf(LEVEL.exec(label)?.[1] ?? "");
+
+  it("offers the six SauceDemo examples, from basic to advanced", () => {
+    expect(EXAMPLE_STORIES.map((story) => story.id)).toEqual([
+      "saucedemo-login-exitoso",
+      "saucedemo-errores-login",
+      "saucedemo-logout-acceso",
+      "saucedemo-catalogo-carrito",
+      "saucedemo-checkout-datos",
+      "saucedemo-compra-completa",
+    ]);
+    const levels = EXAMPLE_STORIES.map((story) => levelOf(story.label));
+    expect(levels.every((level) => level >= 0)).toBe(true);
+    expect(levels).toEqual([...levels].sort((left, right) => left - right));
+    expect(levels[0]).toBe(0);
+    expect(levels.at(-1)).toBe(2);
+  });
+
+  it("has no duplicate ids or labels, and every label starts with its level", () => {
+    const ids = EXAMPLE_STORIES.map((story) => story.id);
+    const labels = EXAMPLE_STORIES.map((story) => story.label);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const story of EXAMPLE_STORIES) {
+      expect(story.label, story.id).toMatch(LEVEL);
+      expect(story.id, story.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+
+  it.each(EXAMPLE_STORIES.map((story) => [story.id, story.request] as const))(
+    "%s is Spanish, names the site, the test user and the shared password, and has consecutive criteria",
+    (_id, request) => {
+      expect(request.language).toBe("es");
+      expect(request.context ?? "").toContain(SITE);
+      expect(request.context ?? "").toContain("standard_user");
+      expect(request.context ?? "").toContain("secret_sauce");
+      expect(request.acceptanceCriteria.map((criterion) => criterion.id)).toEqual(request.acceptanceCriteria.map((_, index) => `AC-${index + 1}`));
+      expect(request.acceptanceCriteria.length).toBeGreaterThanOrEqual(5);
+      const texts = request.acceptanceCriteria.map((criterion) => criterion.text);
+      expect(new Set(texts).size).toBe(texts.length);
+    },
+  );
+
+  it("quotes the exact messages that were observed on the live site", () => {
+    const text = (id: string) => JSON.stringify(EXAMPLE_STORIES.find((story) => story.id === id)?.request);
+    for (const message of [
+      "Epic sadface: Username is required",
+      "Epic sadface: Password is required",
+      "Epic sadface: Username and password do not match any user in this service",
+      "Epic sadface: Sorry, this user has been locked out.",
+    ]) {
+      expect(text("saucedemo-errores-login")).toContain(message);
+    }
+    for (const message of ["Error: First Name is required", "Error: Last Name is required", "Error: Postal Code is required"]) {
+      expect(text("saucedemo-checkout-datos")).toContain(message);
+    }
+    for (const path of ["/inventory.html", "/cart.html", "/checkout-step-one.html"]) {
+      expect(text("saucedemo-logout-acceso")).toContain(`You can only access '${path}' when you are logged in.`);
+    }
+    for (const phrase of ["Thank you for your order!", "Checkout: Complete!", "Back Home", "Item total: $53.97", "Tax: $4.32", "Total: $58.29"]) {
+      expect(text("saucedemo-compra-completa")).toContain(phrase);
+    }
   });
 
   it.each(EXAMPLE_STORIES.map((story) => [story.id, story.request] as const))(
@@ -177,6 +241,26 @@ describe("example stories (W-04, W-02)", () => {
     for (const scenario of SCENARIOS) {
       expect(ReviewRequestSchema.safeParse(scenario.request).success, scenario.id).toBe(true);
       expect(scenario.request.dataAuthorization.classification).toBe("synthetic");
+    }
+  });
+});
+
+describe("SauceDemo simulated scenarios (basic and advanced)", () => {
+  it.each([
+    ["completed-saucedemo-basic", "saucedemo-login-exitoso", 4],
+    ["completed-saucedemo-advanced", "saucedemo-compra-completa", 10],
+  ] as const)("%s answers the picker example %s: quotes are in the story and every criterion has a case", (scenarioId, exampleId, caseCount) => {
+    const scenario = getScenario(scenarioId);
+    const example = EXAMPLE_STORIES.find((story) => story.id === exampleId);
+    expect(scenario.request).toBe(example?.request);
+    const response = parseCompleted(scenario.behavior.kind === "respond" ? scenario.behavior.body : null);
+    expect(response.testCases).toHaveLength(caseCount);
+    for (const finding of response.findings) {
+      expect(locateQuote(scenario.request, finding.sourceRef, finding.quote).match, finding.id).not.toBeNull();
+    }
+    const covered = new Set(response.testCases.flatMap((testCase) => testCase.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : ref.kind))));
+    for (const criterion of scenario.request.acceptanceCriteria) {
+      expect(covered.has(criterion.id), criterion.id).toBe(true);
     }
   });
 });

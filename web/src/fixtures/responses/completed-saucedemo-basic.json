@@ -1,0 +1,101 @@
+{
+  "status": "completed",
+  "contractVersion": "0.3.0",
+  "reviewStatus": "proposed",
+  "assessment": "ready",
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "minor",
+      "category": "incomplete",
+      "sourceRef": { "kind": "acceptance_criterion", "id": "AC-4" },
+      "quote": "cada uno con su nombre, su precio y el botón",
+      "explanation": "El criterio no lista los nombres ni los precios esperados de los 6 productos, así que la prueba solo puede comprobar que existan y tengan el formato de un precio."
+    }
+  ],
+  "questions": [],
+  "assumptions": [],
+  "testCases": [
+    {
+      "id": "TC-001",
+      "title": "La página de inicio de sesión muestra los campos y el botón",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-1" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-1 describe lo que debe verse en la pantalla inicial, sin reglas de datos.",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": ["No hay una sesión iniciada."],
+      "testData": [],
+      "steps": ["Abrir https://www.saucedemo.com/.", "Observar el formulario de inicio de sesión."],
+      "expectedResult": "Se ven los campos \"Username\" y \"Password\" y el botón \"Login\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-002",
+      "title": "Iniciar sesión con standard_user lleva a la página de productos",
+      "sourceRefs": [
+        { "kind": "acceptance_criterion", "id": "AC-2" },
+        { "kind": "acceptance_criterion", "id": "AC-3" }
+      ],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "Es el flujo principal de la historia: usuario válido, contraseña válida y destino esperado.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["No hay una sesión iniciada."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/.",
+        "Escribir el usuario en el campo \"Username\".",
+        "Escribir la contraseña en el campo \"Password\".",
+        "Pulsar \"Login\"."
+      ],
+      "expectedResult": "La aplicación navega a https://www.saucedemo.com/inventory.html y muestra el título \"Products\".",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-003",
+      "title": "La página de productos muestra 6 productos con nombre, precio y botón",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-4" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-4 fija la cantidad de productos y los datos que cada uno debe mostrar.",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": ["No hay una sesión iniciada."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Contar los productos de la página de productos.",
+        "Revisar que cada producto tenga nombre, precio y un botón."
+      ],
+      "expectedResult": "Se muestran 6 productos, cada uno con su nombre, su precio y el botón \"Add to cart\".",
+      "missingInformation": ["Nombres y precios exactos esperados (F-001)"],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    },
+    {
+      "id": "TC-004",
+      "title": "Al iniciar sesión el carrito no muestra contador",
+      "sourceRefs": [{ "kind": "acceptance_criterion", "id": "AC-5" }],
+      "technique": "acceptance_criteria_based",
+      "techniqueRationale": "AC-5 describe el estado inicial del carrito tras entrar.",
+      "type": "positive",
+      "priority": "low",
+      "preconditions": ["No hay una sesión iniciada."],
+      "testData": ["Usuario: standard_user", "Contraseña: secret_sauce"],
+      "steps": [
+        "Abrir https://www.saucedemo.com/ e iniciar sesión con el usuario y la contraseña de los datos de prueba.",
+        "Observar el ícono del carrito en la parte superior de la página."
+      ],
+      "expectedResult": "El ícono del carrito no muestra ningún contador de productos.",
+      "missingInformation": [],
+      "assumptionIds": [],
+      "reviewStatus": "proposed"
+    }
+  ],
+  "coverageGaps": [],
+  "meta": { "model": "fixture-model", "attempts": 1 }
+}

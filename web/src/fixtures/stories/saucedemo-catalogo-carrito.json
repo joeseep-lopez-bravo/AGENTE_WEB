@@ -1,0 +1,39 @@
+{
+  "title": "Catálogo de SauceDemo: ordenar productos y usar el carrito",
+  "story": "Como cliente de la tienda Swag Labs, quiero ordenar los productos por nombre o por precio y agregarlos o quitarlos del carrito, para encontrar lo que busco y llevar la cuenta de lo que voy a comprar.",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "text": "El selector de orden de https://www.saucedemo.com/inventory.html ofrece 4 opciones, en este orden: \"Name (A to Z)\", \"Name (Z to A)\", \"Price (low to high)\" y \"Price (high to low)\". Al entrar, la opción seleccionada es \"Name (A to Z)\"."
+    },
+    {
+      "id": "AC-2",
+      "text": "Con \"Name (A to Z)\" los productos se listan así: Sauce Labs Backpack, Sauce Labs Bike Light, Sauce Labs Bolt T-Shirt, Sauce Labs Fleece Jacket, Sauce Labs Onesie y Test.allTheThings() T-Shirt (Red)."
+    },
+    {
+      "id": "AC-3",
+      "text": "Con \"Name (Z to A)\" los productos se listan en el orden inverso al del criterio AC-2."
+    },
+    {
+      "id": "AC-4",
+      "text": "Con \"Price (low to high)\" los precios se muestran en este orden: $7.99, $9.99, $15.99, $15.99, $29.99 y $49.99."
+    },
+    {
+      "id": "AC-5",
+      "text": "Con \"Price (high to low)\" los precios se muestran en este orden: $49.99, $29.99, $15.99, $15.99, $9.99 y $7.99."
+    },
+    {
+      "id": "AC-6",
+      "text": "Al pulsar \"Add to cart\" en un producto, su botón pasa a \"Remove\" y el ícono del carrito muestra el contador 1; al agregar un segundo producto, el contador muestra 2."
+    },
+    {
+      "id": "AC-7",
+      "text": "Al pulsar \"Remove\" en un producto agregado, su botón vuelve a \"Add to cart\" y el contador baja en uno; cuando el carrito queda sin productos, el contador deja de mostrarse."
+    }
+  ],
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Catálogo de 6 productos con estos precios: Sauce Labs Backpack $29.99, Sauce Labs Bike Light $9.99, Sauce Labs Bolt T-Shirt $15.99, Sauce Labs Fleece Jacket $49.99, Sauce Labs Onesie $7.99 y Test.allTheThings() T-Shirt (Red) $15.99. Hay dos productos con el mismo precio.",
+  "language": "es",
+  "dataAuthorization": {
+    "classification": "synthetic"
+  }
+}
