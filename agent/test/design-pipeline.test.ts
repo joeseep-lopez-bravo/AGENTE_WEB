@@ -516,13 +516,17 @@ describe("what stays as it was in the cases mode", () => {
     expect(response).toMatchObject({ status: "failed", error: { code: "invalid_model_output" } });
   });
 
-  it("blocks a credential in an answer without calling ICA, and never echoes it", async () => {
+  it("sends a credential in an answer to both stages intact and answers normally (product decision: test data)", async () => {
     const secret = "sk-abcdef1234567890abcdef";
     const { client, calls } = scriptedClient(happyHandler());
-    const response = await reviewStory(casesRequest({}, { questions: [{ id: "Q-001", text: "Key?", state: "answered", answer: `Use ${secret}` }] }), baseDeps(client));
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-    expect(JSON.stringify(response)).not.toContain(secret);
-    expect(calls).toHaveLength(0);
+    const response = await reviewStory(casesRequest({}, { questions: [{ id: "Q-001", text: "Key?", state: "answered", answer: `Use ${secret}. Usuario vacío: "Epic sadface: Username is required"` }] }), baseDeps(client));
+    expect(response.status).toBe("completed");
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      const sent = call.messages.map((message) => message.content).join("\n");
+      expect(sent).toContain(secret);
+      expect(sent).toContain("Epic sadface: Username is required");
+    }
   });
 
   it("blocks an unauthorized model and keeps the request model for both stages", async () => {
@@ -535,15 +539,15 @@ describe("what stays as it was in the cases mode", () => {
     expect(chosen.calls.map((call) => call.model)).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
   });
 
-  it("never sends a credential found in the story context or a finding to the model, in either stage, and never repeats it", async () => {
+  it("sends a credential found in the story context or a finding to the model, in both stages, intact", async () => {
     const secret = "sk-ZQ7SENTINEL8841abcdef0123";
-    const { client, calls } = scriptedClient(happyHandler());
-    for (const request of [casesRequest({ context: `Use the key ${secret} to log in.` }), casesRequest({}, { findings: [{ id: "F-001", severity: "major", category: "ambiguity", sourceRef: { kind: "story" }, quote: "sign in", explanation: `Try ${secret}` }] })]) {
+    for (const request of [casesRequest({ context: `Use the key ${secret} to log in. password: secret_sauce` }), casesRequest({}, { findings: [{ id: "F-001", severity: "major", category: "ambiguity", sourceRef: { kind: "story" }, quote: "sign in", explanation: `Try ${secret}` }] })]) {
+      const { client, calls } = scriptedClient(happyHandler());
       const response = await reviewStory(request, baseDeps(client));
-      expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-      expect(JSON.stringify(response)).not.toContain(secret);
+      expect(response.status).toBe("completed");
+      expect(calls).toHaveLength(2);
+      for (const call of calls) expect(call.messages.map((message) => message.content).join("\n")).toContain(secret);
     }
-    expect(calls).toHaveLength(0);
   });
 
   it("never lets the text of a rejected model reply, or the repair prompt, carry a secret from the request into a failure", async () => {

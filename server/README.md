@@ -34,7 +34,7 @@ Dentro de `server/`:
 | `npm start` | `node dist/main.js`. |
 | `npm test` | Pruebas con agentes simulados: nada llama a ICA. |
 | `npm run typecheck` | `tsc --noEmit` estricto. |
-| `npm run smoke` | Envía a un servidor en marcha el ejemplo con credencial y espera `blocked`. No gasta tokens. |
+| `npm run smoke` | Envía a un servidor en marcha el ejemplo `authorization-gate` (datos autorizados sin modelo aprobado) y espera `blocked`. No gasta tokens. La puerta ya no escanea credenciales (decisión de producto: son datos de prueba), así que ese ejemplo es el que sirve de comprobación. |
 | `npm run smoke:run` | Una ejecución web real contra el sitio de práctica, sin ICA (ver más abajo), más la observación de Wikipedia y Amazon. Necesita red y Chromium. |
 | `npm run smoke:observe [url...]` | Abre páginas reales y muestra lo que leería el modelo (tamaño, búsqueda, navegación). Sin modelo. |
 

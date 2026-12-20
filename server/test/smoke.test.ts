@@ -5,8 +5,8 @@ import { runSmoke } from "../src/smokeCheck.js";
 const blocked = {
   status: "blocked",
   contractVersion: CONTRACT_VERSION,
-  reason: "credentials_detected",
-  requiredValidation: ["Remove them."],
+  reason: "authorization_missing",
+  requiredValidation: ["No model is approved for authorized data."],
 };
 
 const fakeFetch = (status: number, body: unknown): typeof fetch =>
@@ -17,7 +17,7 @@ const fakeFetch = (status: number, body: unknown): typeof fetch =>
     })) as typeof fetch;
 
 describe("runSmoke", () => {
-  it("passes when the server blocks the credentials example", async () => {
+  it("passes when the server blocks the authorization-gate example", async () => {
     const result = await runSmoke({ fetch: fakeFetch(200, blocked), baseUrl: "http://127.0.0.1:1", request: {} });
     expect(result).toMatchObject({ ok: true, outcome: "blocked", httpStatus: 200 });
     expect(result.summary).toContain("blocked");

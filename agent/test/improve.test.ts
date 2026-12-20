@@ -273,16 +273,24 @@ describe("improveStory: gate (CH-07, AC-C4)", () => {
   const secret = "sk-abcdef1234567890abcdef";
 
   it.each([
-    ["an answer", () => ({ ...improveInput, questions: [{ ...questions[0]!, answer: `Use ${secret} for it` }, ...questions.slice(1)] })],
+    ["an answer", () => ({ ...improveInput, questions: [{ ...questions[0]!, answer: `30 minutes, use ${secret} for it` }, ...questions.slice(1)] })],
     ["a question comment", () => ({ ...improveInput, questions: [{ ...questions[0]!, comment: `key ${secret}` }, ...questions.slice(1)] })],
     ["an assumption comment", () => ({ ...improveInput, assumptions: [{ ...assumptions[0]!, comment: `key ${secret}` }, ...assumptions.slice(1)] })],
     ["the original context", () => ({ ...improveInput, original: { ...originalRequest, context: `Token ${secret}` } })],
-  ])("blocks without calling ICA when %s contains a credential, and never echoes it", async (_name, build) => {
+  ])("sends %s with a credential to the model intact and answers normally (product decision: test data)", async (_name, build) => {
     const { client, calls } = fakeClient([JSON.stringify(improveOutput)]);
     const response = await improveStory(build(), deps(client));
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected", contractVersion: "0.6.0" });
-    expect(JSON.stringify(response)).not.toContain(secret);
-    expect(calls).toHaveLength(0);
+    expect(response.status).toBe("completed");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.messages.map((message) => message.content).join("\n")).toContain(secret);
+  });
+
+  it("sends the saucedemo messages of a question answer intact", async () => {
+    const answer = '30 minutes. Usuario vacío: "Epic sadface: Username is required". Contraseña: secret_sauce';
+    const { client, calls } = fakeClient([JSON.stringify(improveOutput)]);
+    const response = await improveStory({ ...improveInput, questions: [{ ...questions[0]!, answer }, ...questions.slice(1)] }, deps(client));
+    expect(response.status).toBe("completed");
+    expect(calls[0]!.messages.map((message) => message.content).join("\n")).toContain("Epic sadface: Username is required");
   });
 
   it("applies the same authorization rules as the review", async () => {

@@ -21,7 +21,7 @@ describe("the app with the REST review service (phase 4)", () => {
   });
 
   it("shows the real blocked answer of the server and keeps the notice away", async () => {
-    const harness = restApp((async () => jsonResponse(RESPONSE_FIXTURES.blockedCredentials)) as typeof fetch);
+    const harness = restApp((async () => jsonResponse(RESPONSE_FIXTURES.blockedAuthorization)) as typeof fetch);
     await submitExample(harness);
     await waitFor(() => expect(screen.getByTestId("screen-blocked")).toBeInTheDocument());
     expect(screen.queryByTestId("demo-mode-notice")).not.toBeInTheDocument();

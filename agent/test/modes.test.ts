@@ -427,15 +427,17 @@ describe("reviewStory cases mode (CH-21, CH-24)", () => {
     expect(await reviewStory(casesRequest(), deps(client))).toMatchObject({ status: "failed" });
   });
 
-  it("blocks a credential in an answer without calling ICA", async () => {
+  it("sends a credential in an answer to the model intact and answers normally", async () => {
     const secret = "sk-abcdef1234567890abcdef";
-    const dirty = casesRequest({}, {
-      questions: [{ id: "Q-002", text: "Key?", state: "answered", answer: `Use ${secret}` }],
+    const withSecret = casesRequest({}, {
+      questions: [{ id: "Q-002", text: "Key?", state: "answered", answer: `Use ${secret}. Usuario vacío: "Epic sadface: Username is required"` }],
     });
     const { client, calls } = fakeClient([JSON.stringify(output([testCase]))]);
-    const response = await reviewStory(dirty, deps(client));
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-    expect(JSON.stringify(response)).not.toContain(secret);
-    expect(calls).toHaveLength(0);
+    const response = await reviewStory(withSecret, deps(client));
+    expect(response.status).toBe("completed");
+    expect(calls).toHaveLength(1);
+    const sent = calls[0]!.messages.map((message) => message.content).join("\n");
+    expect(sent).toContain(secret);
+    expect(sent).toContain("Epic sadface: Username is required");
   });
 });

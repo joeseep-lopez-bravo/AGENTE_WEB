@@ -400,6 +400,10 @@ export const FailedResponseSchema = z.strictObject({
 export const BlockedResponseSchema = z.strictObject({
   status: z.literal("blocked"),
   contractVersion: ContractVersionSchema,
+  /**
+   * `credentials_detected` is NEVER emitted any more (product decision: test data, so passwords, keys and tokens are
+   * allowed everywhere). The value stays in the enum so that a response or a saved file from an older version still parses.
+   */
   reason: z.enum(["authorization_missing", "credentials_detected", "model_not_permitted"]),
   requiredValidation: z.array(text).min(1),
 });

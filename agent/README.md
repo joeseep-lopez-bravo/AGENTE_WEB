@@ -41,7 +41,7 @@ Cuando la respuesta del modelo incumple una regla, el modelo recibe **un intento
 - **Revisión.** Cada criterio citado existe, cada cita de un hallazgo aparece literal en su fuente, y (en `full` y `cases`) cada criterio tiene un caso o una brecha declarada. En `cases`: un caso provisional cita en `dependsOn` ids que existen; una historia cerrada no tiene casos provisionales; un caso con información faltante o un supuesto sin confirmar debe ser provisional; ningún caso se apoya en un supuesto que la persona marcó como incorrecto.
 - **Mejora.** Todo cambio `answer` cita una pregunta respondida y todo `assumption`, un supuesto confirmado; `before` y `after` son literales; toda parte editada tiene su cambio; los criterios conservan sus ids y no se añaden ni se quitan; toda pregunta sin responder o en "No aplica" es un punto abierto; y la **guarda anti-invención** ([src/chain/invention.ts](./src/chain/invention.ts)) no encuentra ningún número ni nombre propio que no esté en la historia original, los criterios, el contexto o las respuestas. Es una comprobación de vocabulario y números, no reconocimiento de entidades: su comentario de cabecera explica sus límites.
 - **Verificación.** Cada hallazgo recibe exactamente un veredicto, las citas son literales, y un hallazgo cuya pregunta quedó sin responder o en "No aplica" nunca es `resolved` (la respuesta se rechaza, no se corrige a la baja).
-- **Puerta.** Se ejecuta primero sobre todo el texto humano de cada operación (respuestas, comentarios, contexto, historia mejorada). Una credencial hace la respuesta `blocked` y el valor no se repite jamás.
+- **Puerta.** Se ejecuta primero en cada operación y solo mira el modelo y la clasificación de los datos (ver «La puerta de autorización»). El texto humano (historia, criterios, contexto, respuestas, historia mejorada) **no se escanea**: contraseñas, claves o tokens de prueba llegan al modelo tal cual.
 - **Idioma.** El de salida sigue el campo `language` de la solicitud original.
 
 ## Rondas de revisión que terminan
@@ -338,16 +338,17 @@ Las pruebas (`test/execution-*.test.ts`) usan un `BrowserDriver` y un cliente IC
 
 `evaluateGate` ([`src/gate`](./src/gate/index.ts)) se ejecuta antes de enviar nada a ICA. Una solicitud bloqueada devuelve una respuesta `blocked` con la validación necesaria; no se envía nada.
 
+**Decisión de producto: se quitó la restricción de credenciales** (eliminada por decisión de producto: los datos son siempre datos de prueba). Ningún texto que llega al agente se escanea en busca de contraseñas, claves o tokens, en ninguna operación (revisión, mejora, verificación, casos, `decideNextAction`). El valor `credentials_detected` se **conserva** en el enum de `BlockedResponse` del contrato solo para que respuestas o archivos antiguos sigan validando, pero el agente **nunca lo emite**. Lo que no cambió: los **datos de prueba de una ejecución** (`{{nombre}}`) nunca van al modelo, a los registros ni a los informes, y `decideNextAction` sigue rechazando que el modelo proponga un valor secreto literal en un paso (`containsCredential`, en [`src/gate/credentials.ts`](./src/gate/credentials.ts)): el paso debe usar un marcador `{{nombre}}`.
+
 | Motivo | Cuándo |
 | --- | --- |
-| `credentials_detected` | Un campo parece contener una clave, token, contraseña o clave privada. La respuesta nombra el campo, nunca el valor. |
 | `model_not_permitted` | El modelo realmente usado está restringido por ICA (`rits/*`) o no está en la lista aprobada para datos autorizados. |
 | `authorization_missing` | Se envían datos autorizados pero ningún modelo está aprobado para ellos en este entorno. |
 
 Límites conocidos:
 
 - No puede verificar un `authorizationRef`; hace cumplir la declaración más la configuración de modelos aprobados. La autorización real la dan el dueño de la información y Seguridad/TI.
-- La detección de credenciales es heurística: bloquea formas reconocibles de claves y asignaciones con un valor que parece secreto, y acepta texto normal como "Contraseña: mínimo 8 caracteres". Puede perder secretos poco comunes, así que revisa las entradas antes de enviarlas.
+- Como el texto no se filtra, no envíe secretos reales: la aplicación asume que todo lo que se escribe es dato de prueba.
 
 ## Configuración
 
@@ -400,7 +401,7 @@ agent/
     index.ts          entrada de la biblioteca
     config.ts         variables de entorno
     contract/         esquemas, cierre, rondas, pasos y resultados de ejecución (sin APIs de Node: la web los importa)
-    gate/             puerta de autorización y detección de credenciales
+    gate/             puerta de modelo y autorización (sin escaneo de texto) y el chequeo de valores secretos en pasos propuestos
     ica/              cliente de ICA y sus errores
     review/           prompts, validación y ejecución de la revisión
     chain/            mejorar y verificar, y la guarda anti-invención
@@ -409,7 +410,7 @@ agent/
     execution/        decidir la acción siguiente, observación, bucle del caso, explorar, exportar el spec y el puerto BrowserDriver (sin navegador)
     evaluation/       resumen, puntuación y bucle de convergencia
     cli/              review, evaluate, score, converge, ica-smoke
-  examples/           16 historias sintéticas
+  examples/           15 historias sintéticas
   golden/             claves de respuestas y umbrales
   test/               pruebas con clientes de ICA simulados
 ```

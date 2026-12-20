@@ -13,13 +13,13 @@ export interface SmokeResult {
 export interface SmokeOptions {
   readonly fetch: typeof fetch;
   readonly baseUrl: string;
-  /** The request to post. The smoke script posts the credentials example, which the gate blocks before ICA. */
+  /** The request to post. The smoke script posts the authorization-gate example, which the gate blocks before ICA. */
   readonly request: unknown;
 }
 
 /**
- * Posts one request to a running server and reports the outcome. Used with the credentials example,
- * which the authorization gate blocks, so the check never reaches ICA and needs no real key.
+ * Posts one request to a running server and reports the outcome. Used with the authorization-gate example,
+ * which the gate blocks, so the check never reaches ICA and needs no real key.
  */
 export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
   const url = `${options.baseUrl}/api/review`;

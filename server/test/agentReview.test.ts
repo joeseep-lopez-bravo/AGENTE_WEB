@@ -17,16 +17,31 @@ function fakeClient(chat: (request: IcaChatRequest) => Promise<IcaChatResult>) {
 }
 
 describe("createAgentReview", () => {
-  it("blocks credentials without calling ICA", async () => {
+  it("sends credential-like text to ICA intact instead of blocking it (product decision: test data)", async () => {
     const { client, calls } = fakeClient(async () => {
-      throw new Error("must not be called");
+      throw new IcaError("ica_unavailable", "Could not reach ICA.", true);
     });
     const review = createAgentReview({ client, ...settings });
     const response = await review({
       ...validRequest,
-      story: "Use the key sk-EXAMPLE-NOT-A-REAL-KEY-0000 for the calls.",
+      story: "Use the key sk-EXAMPLE-NOT-A-REAL-KEY-0000 for the calls. password: secret_sauce",
+      context: 'Usuario vacío: "Epic sadface: Username is required"',
     });
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
+    expect(response).toMatchObject({ status: "failed", error: { code: "ica_unavailable" } });
+    expect(calls).toHaveLength(1);
+    const sent = JSON.stringify(calls[0]!.messages);
+    expect(sent).toContain("sk-EXAMPLE-NOT-A-REAL-KEY-0000");
+    expect(sent).toContain("password: secret_sauce");
+    expect(sent).toContain("Epic sadface: Username is required");
+  });
+
+  it("still blocks authorized data that has no approved model, before any call", async () => {
+    const { client, calls } = fakeClient(async () => {
+      throw new Error("must not be called");
+    });
+    const review = createAgentReview({ client, ...settings });
+    const response = await review({ ...validRequest, dataAuthorization: { classification: "authorized", authorizationRef: "SEC-1" } });
+    expect(response).toMatchObject({ status: "blocked", reason: "authorization_missing" });
     expect(calls).toHaveLength(0);
   });
 
@@ -62,14 +77,15 @@ describe.each([
 ] as const)("agent adapter for %s", (_name, create, validBody) => {
   const credentialsStory = "Use the key sk-EXAMPLE-NOT-A-REAL-KEY-0000 for the calls.";
 
-  it("blocks credentials in the original story without calling ICA", async () => {
+  it("sends credentials in the original story to ICA intact instead of blocking them", async () => {
     const { client, calls } = fakeClient(async () => {
-      throw new Error("must not be called");
+      throw new IcaError("ica_unavailable", "Could not reach ICA.", true);
     });
     const run = create({ client, ...settings });
     const response = await run({ ...validBody, original: { ...validRequest, story: credentialsStory } });
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-    expect(calls).toHaveLength(0);
+    expect(response).toMatchObject({ status: "failed", error: { code: "ica_unavailable" } });
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(calls[0]!.messages)).toContain("sk-EXAMPLE-NOT-A-REAL-KEY-0000");
   });
 
   it("returns a contract failure for an invalid request, without calling ICA", async () => {

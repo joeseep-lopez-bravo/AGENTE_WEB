@@ -152,14 +152,16 @@ describe("reviewStory", () => {
     );
   });
 
-  it("blocks without calling ICA when the input contains credentials", async () => {
+  it("sends credential-like text to the model intact and answers normally (product decision: test data)", async () => {
     const { client, calls } = fakeClient([JSON.stringify(validOutput)]);
-    const response = await reviewStory(
-      { ...request, story: "Use key sk-abcdef1234567890abcdef to log in." },
-      deps(client),
-    );
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected" });
-    expect(calls).toHaveLength(0);
+    const story = "Use key sk-abcdef1234567890abcdef to log in. password: hunter2, Bearer abc.def.ghi.0123456789.abcdef. Epic sadface: Username is required";
+    const response = await reviewStory({ ...request, story, context: "Contraseña: secret_sauce" }, deps(client));
+    expect(response.status).toBe("completed");
+    expect(calls).toHaveLength(1);
+    const sent = calls[0]!.messages.map((message) => message.content).join("\n");
+    for (const text of ["sk-abcdef1234567890abcdef", "password: hunter2", "Bearer abc.def.ghi.0123456789.abcdef", "Epic sadface: Username is required", "Contraseña: secret_sauce"]) {
+      expect(sent).toContain(text);
+    }
   });
 
   it("blocks without calling ICA when authorized data has no approved model", async () => {
@@ -399,7 +401,7 @@ describe("reviewStory cancellation", () => {
     const controller = new AbortController();
     controller.abort();
     const response = await reviewStory(
-      { ...request, story: "Use the key sk-EXAMPLE-NOT-A-REAL-KEY-0000 for the calls." },
+      { ...request, dataAuthorization: { classification: "authorized", authorizationRef: "SEC-1" } },
       { ...deps(client), signal: controller.signal },
     );
     expect(response.status).toBe("blocked");
@@ -420,10 +422,10 @@ describe("renderMarkdown", () => {
     const blocked = renderMarkdown({
       status: "blocked",
       contractVersion: CONTRACT_VERSION,
-      reason: "credentials_detected",
+      reason: "authorization_missing",
       requiredValidation: ["Remove them."],
     });
-    expect(blocked).toContain("credentials_detected");
+    expect(blocked).toContain("authorization_missing");
     expect(blocked).toContain("Remove them.");
   });
 });

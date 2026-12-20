@@ -14,7 +14,6 @@ const conforming = {
   completedMinorOnly: RESPONSE_FIXTURES.completedMinorOnly,
   completedMajorNoQuestion: RESPONSE_FIXTURES.completedMajorNoQuestion,
   notTestable: RESPONSE_FIXTURES.notTestable,
-  blockedCredentials: RESPONSE_FIXTURES.blockedCredentials,
   blockedAuthorization: RESPONSE_FIXTURES.blockedAuthorization,
   failedRetryable: RESPONSE_FIXTURES.failedRetryable,
   failedPermanent: RESPONSE_FIXTURES.failedPermanent,
@@ -44,13 +43,13 @@ describe("response fixtures against the contract (W-15, W-29)", () => {
     expect(notTestable.assessment).toBe("not_testable");
     expect(notTestable.testCases).toEqual([]);
 
-    expect(ReviewResponseSchema.parse(RESPONSE_FIXTURES.blockedCredentials)).toMatchObject({
-      status: "blocked",
-      reason: "credentials_detected",
-    });
     expect(ReviewResponseSchema.parse(RESPONSE_FIXTURES.blockedAuthorization)).toMatchObject({
       status: "blocked",
       reason: "authorization_missing",
+    });
+    // The agent no longer emits credentials_detected (product decision: test data), but the contract keeps parsing it.
+    expect(ReviewResponseSchema.parse({ status: "blocked", contractVersion: "0.5.0", reason: "credentials_detected", requiredValidation: ["x"] })).toMatchObject({
+      reason: "credentials_detected",
     });
     expect(ReviewResponseSchema.parse(RESPONSE_FIXTURES.failedRetryable)).toMatchObject({
       status: "failed",
@@ -76,9 +75,6 @@ describe("response fixtures against the contract (W-15, W-29)", () => {
       }
     }
     for (const scenario of SCENARIOS) {
-      if (scenario.id === "blocked-credentials") {
-        continue;
-      }
       expect(JSON.stringify(scenario.request)).not.toMatch(/sk-[A-Za-z0-9_-]{8,}/);
     }
   });

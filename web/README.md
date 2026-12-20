@@ -197,9 +197,9 @@ Los datos de ejemplo y el selector son una herramienta de desarrollo: solo exist
 | `completed-minor-only` | Dos observaciones menores, sin preguntas: la historia está lista para cerrar y los casos se generan solos. |
 | `completed-major-no-question` | Un problema mayor sin pregunta: aparece como "Problema sin pregunta" y responderlo habilita "Proponer historia mejorada". |
 | `chain-verify-failed` | La mejora se escribe pero la verificación falla: queda "No verificada" con reintento. |
-| `chain-blocked-answer` | La mejora se bloquea (una credencial en una respuesta): no se envía nada. |
+| `chain-blocked-answer` | La mejora se bloquea antes del modelo (por la autorización de los datos): no se envía nada. |
 | `not-testable` | Valoración `not_testable`, sin casos. |
-| `blocked-credentials`, `blocked-authorization` | Bloqueos de la puerta. |
+| `blocked-authorization` | Bloqueo de la puerta (autorización de los datos). El bloqueo por credenciales se quitó por decisión de producto: la web ya no limita credenciales, claves ni tokens de prueba; el código `credentials_detected` solo se sigue mostrando si un servidor antiguo lo envía. |
 | `failed-retryable`, `failed-permanent` | Fallos con y sin "Reintentar". |
 | `invalid-contract` | Una respuesta que viola el contrato: se muestra como fallo, nunca como resultado. |
 | `service-unreachable` | La llamada se rechaza como un error de red. |

@@ -150,6 +150,7 @@ export const COVERAGE_KIND_LABEL: Readonly<Record<CoverageItem["kind"], string>>
 };
 
 export const BLOCKED_REASON_LABEL: Readonly<Record<string, string>> = {
+  // No longer emitted by the agent (product decision: test data only); kept for older servers and saved files.
   credentials_detected: "Se detectaron posibles credenciales",
   authorization_missing: "Falta la autorización para estos datos",
   model_not_permitted: "El modelo no está permitido",

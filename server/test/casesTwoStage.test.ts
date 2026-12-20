@@ -98,7 +98,7 @@ async function serverWith(handler: Handler, model = "fake-model") {
     config: { model, selectableModels: [model] },
   });
   open.push(testApp);
-  const send = async () => testApp.app.inject({ method: "POST", url: "/api/review", headers: jsonHeaders, payload: JSON.stringify(casesBody) });
+  const send = async (body: unknown = casesBody) => testApp.app.inject({ method: "POST", url: "/api/review", headers: jsonHeaders, payload: JSON.stringify(body) });
   return { send, calls, captured };
 }
 
@@ -176,6 +176,44 @@ describe("POST /api/review, mode cases: the two stages reach the browser untouch
     expect(body.meta.sampling?.temperatureRejected).toBe(true);
     expect(calls[0]?.temperature).toBe(0.2);
     expect(calls.slice(1).every((call) => call.temperature === undefined)).toBe(true);
+  });
+});
+
+describe("POST /api/review: credential-like text is not limited (product decision: test data)", () => {
+  const text = 'Usuario vacío: "Epic sadface: Username is required". Contraseña: secret_sauce. password: hunter2. Bearer abc.def.ghi.0123456789.abcdef. sk-ZQ7SENTINEL8841abcdef0123';
+
+  it("answers 200 and gives the model the text of the story, the context and an answer, intact, in both stages", async () => {
+    const { send, calls, captured } = await serverWith(happy);
+    const reply = await send({
+      ...casesBody,
+      story: `${validRequest.story} ${text}`,
+      context: text,
+      casesInput: { closed: true, questions: [{ id: "Q-001", text: "Which message?", state: "answered", answer: text }] },
+    });
+
+    expect(reply.statusCode).toBe(200);
+    expect(JSON.parse(reply.body)).toMatchObject({ status: "completed" });
+    expect(captured.response?.status).toBe("completed");
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      const sent = call.messages.map((message) => message.content).join("\n");
+      for (const piece of ["Epic sadface: Username is required", "secret_sauce", "password: hunter2", "Bearer abc.def.ghi.0123456789.abcdef", "sk-ZQ7SENTINEL8841abcdef0123"]) {
+        expect(sent).toContain(piece);
+      }
+    }
+  });
+
+  it("never prints the request body in the access log (the log redaction is untouched)", async () => {
+    const lines: string[] = [];
+    const { client } = scriptedClient(happy);
+    const agent = createAgentReview({ client, model: "fake-model", authorizedModels: [], maxTokens: 4000 });
+    const testApp = await buildTestApp({ review: async (input, options) => agent(input, options), options: { accessLog: (entry) => lines.push(JSON.stringify(entry)) } });
+    open.push(testApp);
+    const reply = await testApp.app.inject({ method: "POST", url: "/api/review", headers: jsonHeaders, payload: JSON.stringify({ ...casesBody, context: text }) });
+    expect(reply.statusCode).toBe(200);
+    const logged = [...lines, ...testApp.logs.map((entry) => JSON.stringify(entry))].join("\n");
+    expect(logged).not.toContain("secret_sauce");
+    expect(logged).not.toContain("Epic sadface");
   });
 });
 

@@ -8,8 +8,10 @@ import { jobCopy } from "./jobCopy";
 import { useEffect } from "react";
 
 const REASON_EXPLANATION: Readonly<Record<string, string>> = {
+  // The agent no longer emits credentials_detected (product decision: test data only). The text stays so an older
+  // server or a saved file that still carries the code is shown with a clear message instead of a bare code.
   credentials_detected:
-    "El texto enviado parece contener credenciales (contraseñas, claves o tokens). Por seguridad, la revisión se detuvo antes de enviar nada al modelo.",
+    "Un servidor anterior detuvo la revisión por posibles credenciales en el texto. Esta versión ya no limita ese contenido: vuelva a enviar.",
   authorization_missing:
     "Los datos no cuentan con la autorización necesaria para ser procesados. Esta versión solo admite datos sintéticos.",
   model_not_permitted:

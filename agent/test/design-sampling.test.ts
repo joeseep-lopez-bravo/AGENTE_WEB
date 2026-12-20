@@ -170,9 +170,14 @@ describe("analyzeTestConditions (K-05)", () => {
     const { client, calls } = scriptedClient(happyHandler());
     const blocked = await analyzeTestConditions(casesRequest({ dataAuthorization: undefined }), baseDeps(client));
     expect(blocked.status === "blocked" || blocked.status === "failed").toBe(true);
-    const secret = await analyzeTestConditions(casesRequest({}, { questions: [{ id: "Q-001", text: "Key?", state: "answered", answer: "Use sk-abcdef1234567890abcdef" }] }), baseDeps(client));
-    expect(secret).toMatchObject({ status: "blocked", reason: "credentials_detected" });
     expect(calls).toHaveLength(0);
+  });
+
+  it("sends a credential in an answer to the analysis intact (product decision: test data)", async () => {
+    const { client, calls } = scriptedClient(happyHandler());
+    const response = await analyzeTestConditions(casesRequest({}, { questions: [{ id: "Q-001", text: "Key?", state: "answered", answer: "Use sk-abcdef1234567890abcdef" }] }), baseDeps(client));
+    expect(response.status).toBe("completed");
+    expect(JSON.stringify(calls[0]!.messages)).toContain("sk-abcdef1234567890abcdef");
   });
 
   it("reports a partial analysis when a check still fails after the one targeted repair", async () => {
