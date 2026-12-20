@@ -43,7 +43,7 @@ describe("decideNextAction (X-38 to X-40)", () => {
       deps(client),
     );
     const system = calls[0]!.messages[0]!.content;
-    for (const phrase of ["ONE next action", "SEARCH box", "Never repeat an action that already failed", "ready_to_check", "cannot_continue", "in Spanish", "index", "advances", "obstacle", "do not skip steps", "instead of wandering", "AT LEAST ONE must verify the expected result"]) {
+    for (const phrase of ["ONE next action", "SEARCH box", "Never repeat an action that already failed", "ready_to_check", "cannot_continue", "in Spanish", "index", "advances", "obstacle", "do not skip steps", "instead of wandering", "RIGHT NOW", "Never translate or paraphrase the expected result", "verifies the expected result by meaning"]) {
       expect(system.toLowerCase()).toContain(phrase.toLowerCase());
     }
     expect(system).toBe(DECIDE_SYSTEM_PROMPT);

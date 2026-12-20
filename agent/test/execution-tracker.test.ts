@@ -10,7 +10,7 @@ import {
   type CaseTracker,
   type TurnOutcome,
 } from "../src/execution/tracker.js";
-import { EXPECTED_RESULT_REFUSAL, expectedText, isCheckQuotedFrom, refuseUngroundedCheck } from "../src/execution/safety.js";
+import { expectedText, isCheckQuotedFrom } from "../src/execution/safety.js";
 import { isQuotedFrom, normalizeText } from "../src/execution/text.js";
 import { makeCase } from "./execution-fixtures.js";
 
@@ -180,10 +180,7 @@ describe("grounding in the expected result (X-52)", () => {
     expect(isCheckQuotedFrom(url("/"), expected("The home page"))).toBe(false);
   });
 
-  it("is the same rule that grounds a check in the whole case, and the case without an expected result has none", () => {
-    expect(refuseUngroundedCheck(visible("Products"), normalizeText("Open the products page"))).toBeUndefined();
-    expect(refuseUngroundedCheck(visible("Free shipping"), normalizeText("Open the products page"))).toContain("not in the case");
+  it("a case without an expected result has none to be about", () => {
     expect(expectedText(makeCase("TC-001", { expectedResult: null, missingInformation: ["Not stated."] }))).toBeUndefined();
-    expect(EXPECTED_RESULT_REFUSAL("The cart total is shown")).toContain('("The cart total is shown")');
   });
 });

@@ -392,6 +392,47 @@ export const DecideNextActionCompletedSchema = z.strictObject({
 
 export const DecideNextActionResponseSchema = z.union([DecideNextActionCompletedSchema, FailedResponseSchema, BlockedResponseSchema]);
 
+/** The most characters of the quote that proves an expectation, and of the reason that says why. */
+export const MAX_EVIDENCE_CHARS = 300;
+export const MAX_INTERPRETATION_CHARS = 600;
+
+/**
+ * `verifyExpectation`: the semantic check of an expected result against the page the run ended on. Used when the
+ * expectation is written as intent (prose, maybe in another language than the page) and no literal text can prove it.
+ * The model only judges: the runner accepts `met: true` only when `evidence` is a real piece of the observation.
+ */
+export const VerifyExpectationRequestSchema = z.strictObject({
+  /** The case, already masked of test data. Its expected result (or, without one, its title) is what is verified. */
+  testCase: TestCaseSchema,
+  /** The page the case ended on: the same masked observation the loop builds. */
+  observation: ObservationSchema,
+  dataAuthorization: DataAuthorizationSchema,
+  model: ModelIdSchema.optional(),
+});
+
+export const VerificationSchema = z.strictObject({
+  met: z.boolean(),
+  /** An exact quote of the observation (the URL line included) that shows the expectation. Empty when it is not met. */
+  evidence: z.string().max(MAX_EVIDENCE_CHARS),
+  /** In Spanish: why the page meets the expectation, or what the page shows instead. */
+  reason: boundedText(MAX_INTERPRETATION_CHARS),
+});
+
+export const VerifyExpectationCompletedSchema = z.strictObject({
+  status: z.literal("completed"),
+  contractVersion: z.literal(CONTRACT_VERSION),
+  reviewStatus: z.literal("proposed"),
+  verification: VerificationSchema,
+  meta: ResponseMetaSchema,
+});
+
+export const VerifyExpectationResponseSchema = z.union([VerifyExpectationCompletedSchema, FailedResponseSchema, BlockedResponseSchema]);
+
+export type VerifyExpectationRequest = z.infer<typeof VerifyExpectationRequestSchema>;
+export type Verification = z.infer<typeof VerificationSchema>;
+export type VerifyExpectationCompleted = z.infer<typeof VerifyExpectationCompletedSchema>;
+export type VerifyExpectationResponse = z.infer<typeof VerifyExpectationResponseSchema>;
+
 export type PageMapEntry = z.infer<typeof PageMapEntrySchema>;
 export type CaseProgressView = z.infer<typeof CaseProgressViewSchema>;
 export type HistoryEntry = z.infer<typeof HistoryEntrySchema>;

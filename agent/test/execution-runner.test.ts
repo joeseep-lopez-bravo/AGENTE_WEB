@@ -10,11 +10,13 @@ import {
   decisionReply,
   deps,
   fakeDriver,
+  isVerifyCall,
   makeCase,
   readyToCheck,
   routedClient,
   scriptedClient,
   userContent,
+  verificationReply,
   type FakeDecision,
   type FakeDriverOptions,
 } from "./execution-fixtures.js";
@@ -112,36 +114,62 @@ describe("runCases: the adaptive loop (X-38, X-39, AC-X18)", () => {
     expect(result.usage?.totalTokens).toBe(4 * TOKENS_PER_CALL);
   });
 
-  it("the verdict comes from the driver, not from the model: a model that says it passed changes nothing (X-10)", async () => {
+  it("the verdict comes from the program, not from the model: a model that says it passed changes nothing (X-10)", async () => {
     const { driver } = shop();
     const { client } = routedClient(() =>
       JSON.stringify({ kind: "ready_to_check", reason: "Todo pasó, el caso está aprobado.", checks: [{ action: "expect_text", advances: 1, target: { text: "Wireless Headphones" }, text: "Wireless Headphones" }] }),
     );
     const result = await runCases(options(driver, client, { cases: [oneStep()] }));
-    // The page is still the home page, so the driver says the check does not hold.
+    // The page is still the home page: the text is neither quoted in the case nor on the page, so the expected result is
+    // judged by meaning, and the judge says it is not there. The model's "approved" reason decided nothing.
     expect(result.cases[0]).toMatchObject({ verdict: "failed" });
-    expect(result.cases[0]!.failure).toMatchObject({ observed: "The page shows something else.", screenshot: "TC-001-step-1.png" });
+    expect(result.cases[0]!.failure).toMatchObject({ observed: expect.stringContaining("La página no muestra el resultado esperado."), screenshot: "TC-001-step-1.png" });
+  });
+
+  it("a check quoted verbatim in the case is decided by the driver, the model cannot change it (X-10)", async () => {
+    const quoted = makeCase("TC-001", { title: "Open the product", steps: ["Open the Wireless Headphones product"], expectedResult: 'The page shows "Wireless Headphones"' });
+    const { driver } = shop({ perform: (step) => (step.action === "expect_text" ? { ok: false, kind: "check_failed", observed: "The page shows something else." } : { ok: true }) });
+    const { client, calls } = routedClient(
+      () => JSON.stringify({ kind: "ready_to_check", reason: "Todo pasó.", checks: [{ action: "expect_text", advances: 1, target: { text: "Wireless Headphones" }, text: "Wireless Headphones" }] }),
+      undefined,
+      // A judge that would say yes to anything: it must not even be asked, a quoted literal is the driver's to decide.
+      () => verificationReply(true, "Shop", "Todo bien."),
+    );
+    const result = await runCases(options(driver, client, { cases: [quoted] }));
+    expect(result.cases[0]).toMatchObject({ verdict: "failed" });
+    expect(result.cases[0]!.failure).toMatchObject({ observed: expect.stringContaining("The page shows something else."), screenshot: "TC-001-step-1.png" });
+    expect(result.cases[0]!.trace[0]).toMatchObject({ status: "failed", verifiedBy: "literal" });
+    expect(calls.filter(isVerifyCall)).toHaveLength(0);
   });
 
   it("failed means it got to the place and a check did not hold; it carries what was expected and seen (X-12, X-42)", async () => {
+    // The person quoted the heading in the case: those are their own words, so the driver decides and a miss is a real failure.
+    const quoted = makeCase("TC-001", { ...headphones, expectedResult: 'The product page shows "Wireless Headphones"' });
     const { driver } = shop({ perform: (step) => (step.action === "expect_text" ? { ok: false, kind: "check_failed", observed: "The heading says Wired Earbuds." } : { ok: true }) });
     const { client } = scriptedClient([...searchSteps, checkProduct]);
-    const result = await runCases(options(driver, client));
+    const result = await runCases(options(driver, client, { cases: [quoted] }));
     const failed = result.cases[0]!;
     expect(failed.verdict).toBe("failed");
-    expect(failed.failure).toMatchObject({ stepIndex: 4, caseStep: 2, description: expect.stringContaining("Wireless Headphones"), observed: "The heading says Wired Earbuds.", screenshot: "TC-001-step-4.png" });
-    expect(failed.trace[3]).toMatchObject({ status: "failed", screenshot: "TC-001-step-4.png" });
+    expect(failed.failure).toMatchObject({ stepIndex: 4, caseStep: 2, description: expect.stringContaining("Wireless Headphones"), observed: expect.stringContaining("The heading says Wired Earbuds."), screenshot: "TC-001-step-4.png" });
+    // What the page really shows is in the message, not only "did not hold".
+    expect(failed.failure!.observed).toContain('headings "Wireless Headphones"');
+    expect(failed.trace[3]).toMatchObject({ status: "failed", screenshot: "TC-001-step-4.png", verifiedBy: "literal" });
   });
 
   it("closes a blocking dialog with the closed actions, as an obstacle, and goes on (X-47, AC-X20)", async () => {
     const withBanner = `${home}\nDIALOG (blocks the page until it is closed):\n- button "Descartar"`;
     let dismissed = false;
+    let onProduct = false;
     const { driver, log } = fakeDriver({
       pages: { [BASE_URL]: { text: home }, [PRODUCT]: { text: product } },
-      snapshotText: () => (dismissed ? home : withBanner),
+      // The page the model reads follows the browser: the product page after the click, the home page before.
+      snapshotText: () => (onProduct ? product : dismissed ? home : withBanner),
       perform: (step, _o, _c, control) => {
         if (step.action === "click" && "name" in step.target && step.target.name === "Descartar") dismissed = true;
-        if (step.action === "click" && "name" in step.target && step.target.name === "Help") control.goTo(PRODUCT);
+        if (step.action === "click" && "name" in step.target && step.target.name === "Help") {
+          control.goTo(PRODUCT);
+          onProduct = true;
+        }
         return { ok: true };
       },
     });
@@ -346,63 +374,73 @@ describe("runCases: the agent stays on the case (X-49 to X-53, AC-X25 to AC-X29)
     expect(covered.cases[0]!.trace.at(-1)).toMatchObject({ action: "expect_text", advances: 2 });
   });
 
-  it("a case cannot pass if no accepted check is quoted from its expected result, only from the title or steps (X-52, AC-X29)", async () => {
+  it("a case cannot pass on a check that is about something else: it is judged by meaning, and the judge can say no (X-52, AC-X29)", async () => {
     const trivial = makeCase("TC-001", { title: "Open the Wireless Headphones product", steps: ["Open the Wireless Headphones product"], expectedResult: "The cart total is shown" });
-    const { driver, log } = shop();
+    const { driver, log } = fakeDriver({ pages: { [BASE_URL]: { text: home } } });
     const { client, calls } = scriptedClient([
-      // Quoted from the title, not from what the case expects: trivial.
-      readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Wireless Headphones" } }]),
-      readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Wireless Headphones" } }]),
-      readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Wireless Headphones" } }]),
+      // Visible on the page, but it says nothing about the cart total: not enough to cover the expected result.
+      readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Help" } }]),
     ]);
     const result = await runCases(options(driver, client, { cases: [trivial] }));
-    expect(log.performed).toEqual([]);
-    expect(result.cases[0]).toMatchObject({ verdict: "blocked" });
-    expect(result.cases[0]!.trace[0]!.observed).toContain('none of them is quoted from the expected result of the case ("The cart total is shown")');
-    expect(inputOf(calls[1]!).history.at(-1)!.observed).toContain("expected result");
+    expect(result.cases[0]).toMatchObject({ verdict: "failed" });
+    // The literal check ran (the page shows it), and then the expected result was judged: not met.
+    expect(log.performed.map((item) => item.step.action)).toEqual(["expect_visible"]);
+    expect(result.cases[0]!.trace.map((entry) => `${entry.action}:${entry.status}:${entry.verifiedBy}`)).toEqual(["expect_visible:ok:literal", "verify_expected:failed:semantic"]);
+    expect(result.cases[0]!.failure).toMatchObject({ expected: "The cart total is shown", observed: expect.stringContaining("The page shows: URL") });
+    expect(calls.filter(isVerifyCall)).toHaveLength(1);
   });
 
-  it("accepts the case once one check quotes the expected result, whatever its accents, case or plural", async () => {
-    const spanish = makeCase("TC-001", { title: "Ver el carrito", steps: ["Abrir el carrito"], expectedResult: "Se muestran los PRODUCTOS añadidos al carrito" });
+  it("the same case passes when the judge finds real evidence of the expected result on the page", async () => {
+    const trivial = makeCase("TC-001", { title: "Open the Wireless Headphones product", steps: ["Open the Wireless Headphones product"], expectedResult: "The cart total is shown" });
     const { driver } = fakeDriver({ pages: { [BASE_URL]: { text: home } } });
-    const { client } = scriptedClient([
-      readyToCheck([
-        { action: "expect_visible", advances: 1, target: { text: "Ver el carrito" } },
-        { action: "expect_text", advances: 1, target: { text: "Help" }, text: "producto añadido" },
-      ]),
-    ]);
-    const result = await runCases(options(driver, client, { cases: [spanish] }));
+    const { client } = scriptedClient([readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Help" } }])], (observation) =>
+      observation.includes('link "About us"') ? verificationReply(true, "About us", "Hay un enlace de ayuda.") : verificationReply(false, "", "No."),
+    );
+    const result = await runCases(options(driver, client, { cases: [trivial] }));
     expect(result.cases[0]!.verdict).toBe("passed");
-    expect(result.cases[0]!.trace.map((entry) => entry.status)).toEqual(["ok", "ok"]);
+    expect(result.cases[0]!.trace.at(-1)).toMatchObject({ action: "verify_expected", status: "ok", verifiedBy: "semantic", evidence: "About us" });
   });
 
-  it("a case that states no expected result falls back to the case text", async () => {
+  it("a visible check that is about the expected result covers it with no model call, whatever its accents, case or plural", async () => {
+    // The page lists link "About us"; the expected result names it in Spanish prose, with other case and a plural.
+    const tied = makeCase("TC-001", { title: "Ver la ayuda", steps: ["Abrir la ayuda"], expectedResult: "Se muestran los enlaces AYUDA y About US" });
+    const { driver } = fakeDriver({ pages: { [BASE_URL]: { text: home } } });
+    const { client, calls } = scriptedClient([readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "About us" } }])]);
+    const result = await runCases(options(driver, client, { cases: [tied] }));
+    expect(result.cases[0]!.verdict).toBe("passed");
+    expect(result.cases[0]!.trace.map((entry) => `${entry.status}:${entry.verifiedBy}`)).toEqual(["ok:literal"]);
+    expect(calls.filter(isVerifyCall)).toHaveLength(0);
+  });
+
+  it("a case that states no expected result is judged on its title", async () => {
     const open = makeCase("TC-001", { title: "Open the Wireless Headphones product", steps: ["Open the Wireless Headphones product"], expectedResult: null, missingInformation: ["The expected result is not stated."] });
     const { driver } = shop();
-    const { client } = scriptedClient([act({ action: "click", advances: 1, target: { role: "link", name: "Help" } }), readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Wireless Headphones" } }])]);
+    const { client, calls } = scriptedClient([act({ action: "click", advances: 1, target: { role: "link", name: "Help" } }), readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Wireless Headphones" } }])]);
     const result = await runCases(options(driver, client, { cases: [open] }));
-    expect(result.cases[0]!.trace.at(-1)).toMatchObject({ action: "expect_visible", status: "failed" });
+    expect(result.cases[0]!.trace.at(-1)).toMatchObject({ action: "expect_visible", status: "failed", verifiedBy: "semantic" });
+    expect(userContent(calls.find(isVerifyCall)!)).toContain('The case \\"Open the Wireless Headphones product\\" reaches its goal');
   });
 });
 
-describe("runCases: checks are grounded in the case (X-41, AC-X19)", () => {
+describe("runCases: checks are grounded in the case or on the page (X-41, AC-X19)", () => {
   const invented = readyToCheck([{ action: "expect_visible", advances: 1, target: { text: "Free shipping" } }], "La página ya está lista.");
 
-  it("refuses a check whose text is not in the case, never runs it, and it cannot make the case pass", async () => {
+  it("never runs a check whose words are nowhere, does not wait for it, and it cannot make the case pass", async () => {
     const { driver, log } = shop();
     const { client, calls } = scriptedClient([invented]);
+    const started = Date.now();
     const result = await runCases(options(driver, client, { cases: [oneStep()] }));
+    expect(Date.now() - started).toBeLessThan(1000);
+    // Nothing reached the driver: waiting 10 s for words nobody wrote on the page would only end in a timeout.
     expect(log.performed).toEqual([]);
-    expect(result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("Three consecutive") });
-    expect(result.cases[0]!.trace.map((entry) => entry.status)).toEqual(["refused", "refused", "refused"]);
-    expect(result.cases[0]!.trace[0]!.observed).toContain("not in the case");
-    // The model is told why, so it can propose a real check.
-    expect(userContent(calls[1]!)).toContain("The check was refused");
+    expect(result.cases[0]).toMatchObject({ verdict: "failed" });
+    expect(result.cases[0]!.trace.map((entry) => `${entry.action}:${entry.status}:${entry.verifiedBy}`)).toEqual(["expect_visible:failed:semantic"]);
+    expect(calls.filter(isVerifyCall)).toHaveLength(1);
   });
 
-  it("runs the accepted checks of a mix and records the refused one beside them", async () => {
+  it("runs the grounded checks of a mix and does not run the ungrounded one, which is recorded beside them", async () => {
     const { driver, log } = shop();
-    const { client } = scriptedClient([
+    const { client, calls } = scriptedClient([
       ...searchSteps,
       readyToCheck([
         { action: "expect_visible", advances: 2, target: { text: "Free shipping" } },
@@ -411,8 +449,11 @@ describe("runCases: checks are grounded in the case (X-41, AC-X19)", () => {
     ]);
     const result = await runCases(options(driver, client));
     expect(result.cases[0]!.verdict).toBe("passed");
-    expect(result.cases[0]!.trace.slice(3).map((entry) => `${entry.action}:${entry.status}`)).toEqual(["expect_visible:refused", "expect_text:ok"]);
+    expect(result.cases[0]!.trace.slice(3).map((entry) => `${entry.action}:${entry.status}`)).toEqual(["expect_text:ok", "expect_visible:refused"]);
+    expect(result.cases[0]!.trace[4]!.observed).toContain("Not run:");
     expect(log.performed.filter((item) => item.step.action.startsWith("expect_"))).toHaveLength(1);
+    // The expected result was covered by the literal check: no model call was spent on the extra one.
+    expect(calls.filter(isVerifyCall)).toHaveLength(0);
   });
 });
 
@@ -612,7 +653,8 @@ describe("runCases: what the agent may not do (X-48, X-29)", () => {
 });
 
 describe("runCases: an image after every executed step (X-54, X-55, AC-X30, AC-X31)", () => {
-  const invented = readyToCheck([{ action: "expect_visible", advances: 2, target: { text: "Free shipping" } }]);
+  // A decision to check before any step of the case was worked on: the runner refuses it, whatever the checks say.
+  const tooEarly = readyToCheck([{ action: "expect_visible", advances: 2, target: { text: "Free shipping" } }]);
 
   it("takes one after each executed step, ok or failed, action or check, and none for a refused decision", async () => {
     const { driver, log } = shop({
@@ -630,11 +672,11 @@ describe("runCases: an image after every executed step (X-54, X-55, AC-X30, AC-X
       order.push(`shot:${label}`);
       return take(label);
     };
-    // A step that fails, a refused (invented) check, then the way to the product and a check that holds.
+    // A step that fails, a refused (too early) check, then the way to the product and a check that holds.
     const { client } = scriptedClient([
       act({ action: "click", advances: 1, target: { role: "link", name: "Help" } }, "Pruebo la ayuda."),
+      tooEarly,
       ...searchSteps,
-      invented,
       checkProduct,
     ]);
     const { events, onEvent } = collect();
@@ -769,17 +811,25 @@ describe("runCases: test data never leaves the runner (X-27)", () => {
       },
     });
     const login = makeCase("TC-001", { title: "Log in", steps: ["Enter the user name", "Look at the page"], testData: [`user: ${SENTINEL}`], expectedResult: "The user name is shown" });
-    const { client, calls } = scriptedClient([
-      act({ action: "fill", advances: 1, target: { label: "Username" }, value: "{{username}}" }, "Escribo el usuario."),
-      act({ action: "click", advances: 2, target: { role: "link", name: "Help" } }, "Miro la ayuda."),
-      readyToCheck([{ action: "expect_text", advances: 2, target: { role: "textbox", name: "Username" }, text: "user name" }]),
-    ]);
+    const { client, calls } = scriptedClient(
+      [
+        act({ action: "fill", advances: 1, target: { label: "Username" }, value: "{{username}}" }, "Escribo el usuario."),
+        act({ action: "click", advances: 2, target: { role: "link", name: "Help" } }, "Miro la ayuda."),
+        readyToCheck([{ action: "expect_text", advances: 2, target: { role: "textbox", name: "Username" }, text: "user name" }]),
+      ],
+      // "user name" is prose, not on the page: the expected result is judged by meaning, on the same masked page.
+      () => verificationReply(true, "Username", "El campo de usuario está visible."),
+    );
     const { events, onEvent } = collect();
     const result = await runCases(options(driver, client, { cases: [login], testData: { username: SENTINEL }, onEvent }));
 
     expect(log.performed[0]!.value).toBe(SENTINEL);
     expect(result.cases[0]!.verdict).toBe("passed");
+    expect(result.cases[0]!.trace.at(-1)).toMatchObject({ verifiedBy: "semantic", evidence: "Username" });
     expect(calls.length).toBeGreaterThan(2);
+    // The judgement call saw the page too, redacted like every other request.
+    expect(calls.filter(isVerifyCall)).toHaveLength(1);
+    expect(userContent(calls.find(isVerifyCall)!)).toContain("[redacted]");
     // The page did show the value, and the model request has it redacted.
     expect(userContent(calls[1]!)).toContain("[redacted]");
     for (const [label, content] of [

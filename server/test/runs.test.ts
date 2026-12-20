@@ -34,14 +34,15 @@ const checkVisible = { action: "expect_visible", advances: 3, target: { text: "P
 const simplePlan = [click(1, "First"), click(2, "Second"), checkVisible];
 
 /** What the fake pages list, so the agent's actions (First, Second, Login, the fields) are on the page. */
-const PAGE_ARIA = ['- button "First"', '- button "Second"', '- button "Login"', '- textbox "Username"', '- textbox "Password"'].join("\n");
+const PAGE_ARIA = ['- button "First"', '- button "Second"', '- button "Login"', '- textbox "Username"', '- textbox "Password"', '- heading "Products"'].join("\n");
 
 /**
  * A fake ICA that decides like a scripted agent. The hand-written steps are the actions it takes, in order, and the
  * trailing `expect_*` steps are the checks it asks for when it is ready. The step it takes is chosen by how many
- * decisions the history already holds, so each case replays the same script.
+ * decisions the history already holds, so each case replays the same script. The expectation check (a judgement by
+ * meaning) is answered "not met" unless a test says otherwise: nothing passes for free.
  */
-function fakeIca(steps: unknown[] = simplePlan) {
+function fakeIca(steps: unknown[] = simplePlan, semantic: (observation: string) => { met: boolean; evidence: string; reason: string } = () => ({ met: false, evidence: "", reason: "La página no muestra el resultado esperado." })) {
   const calls: unknown[] = [];
   const isCheck = (step: unknown) => typeof (step as { action?: unknown }).action === "string" && (step as { action: string }).action.startsWith("expect_");
   const actions = steps.filter((step) => !isCheck(step));
@@ -49,18 +50,18 @@ function fakeIca(steps: unknown[] = simplePlan) {
   const client: ChatClient = {
     async chat(request) {
       calls.push(structuredClone({ ...request, signal: undefined }));
+      const usage = { promptTokens: 5, completionTokens: 2, totalTokens: 7 };
       const user = request.messages.find((message) => message.role === "user")?.content ?? "";
+      if ((request.messages[0]?.content ?? "").startsWith("You are a QA engineer verifying ONE expected result")) {
+        const observation = /<page_observation>\n([\s\S]*?)\n<\/page_observation>/.exec(user)?.[1] ?? "";
+        return { content: JSON.stringify(semantic(observation)), model: "fake-model", finishReason: "stop", usage };
+      }
       const history = (JSON.parse(/<decide_input>\n([\s\S]*?)\n<\/decide_input>/.exec(user)?.[1] ?? "{}") as { history?: unknown[] }).history ?? [];
       const decision =
         history.length < actions.length
           ? { kind: "act", reason: `Avanzo con el paso ${history.length + 1}.`, step: actions[history.length] }
           : { kind: "ready_to_check", reason: "Ya puedo comprobar el resultado.", checks };
-      return {
-        content: JSON.stringify(decision),
-        model: "fake-model",
-        finishReason: "stop",
-        usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7 },
-      };
+      return { content: JSON.stringify(decision), model: "fake-model", finishReason: "stop", usage };
     },
   };
   return { client, calls };
@@ -454,14 +455,15 @@ describe("the agent's loop through the routes (X-38 to X-46)", () => {
   });
 
   it("shows a refused check live, keeps it out of the verdict and ends the case blocked with what was tried last", async () => {
-    const invented = { action: "expect_visible", advances: 3, target: { text: "Free shipping" } };
-    const h = await harness({ steps: [click(1, "First"), invented] });
+    // A check for step 3 when only step 1 was worked on: the runner refuses it before the browser is touched.
+    const early = { action: "expect_visible", advances: 3, target: { text: "Free shipping" } };
+    const h = await harness({ steps: [click(1, "First"), early] });
     const done = await h.settle(await startRun(h));
 
     const [progress] = done.progress.cases;
     expect(progress.status).toBe("blocked");
     expect(progress.steps.map((step: { status: string }) => step.status)).toEqual(["ok", "refused", "refused", "refused"]);
-    expect(progress.steps[1]).toMatchObject({ observed: expect.stringContaining("not in the case"), reason: "Ya puedo comprobar el resultado." });
+    expect(progress.steps[1]).toMatchObject({ observed: expect.stringContaining("case steps still not worked on"), reason: "Ya puedo comprobar el resultado." });
     expect(done.result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("Last tried: Expect text \"Free shipping\"") });
     expect(done.result.totals).toEqual({ passed: 0, failed: 0, blocked: 1 });
   });
@@ -547,7 +549,9 @@ describe("GET /api/runs/:id/evidence/:file (X-12)", () => {
     h.world.onAction = (action, description) => {
       if (action === "waitFor" && description === "text:Products") throw new TimeoutError();
     };
-    const id = await startRun(h);
+    // The person quoted "Products": those are their own words, so a check that does not hold is a real failure.
+    const quoted = { ...testCase("TC-001"), expectedResult: 'The page shows "Products"' };
+    const id = await startRun(h, runBody({ cases: [quoted] }));
     const done = await h.settle(id);
     return { h, id, done };
   }

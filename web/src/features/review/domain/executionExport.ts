@@ -20,6 +20,7 @@ import {
   isGiveUpNote,
   tokenUsageOf,
   totalsOf,
+  verificationView,
   type RunSnapshot,
   type RunSource,
 } from "./execution";
@@ -104,6 +105,9 @@ export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) 
             reason: entry.reason,
             status: entry.status,
             ...(entry.observed === undefined ? {} : { observed: entry.observed }),
+            ...(entry.verifiedBy === undefined ? {} : { verifiedBy: entry.verifiedBy }),
+            ...(entry.evidence === undefined ? {} : { evidence: entry.evidence }),
+            ...(entry.interpretation === undefined ? {} : { interpretation: entry.interpretation }),
           }))
         : progress.steps.map((step) => ({
             index: step.index,
@@ -115,6 +119,9 @@ export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) 
             reason: step.reason,
             status: step.status,
             ...(step.observed === undefined ? {} : { observed: step.observed }),
+            ...(step.verifiedBy === undefined ? {} : { verifiedBy: step.verifiedBy }),
+            ...(step.evidence === undefined ? {} : { evidence: step.evidence }),
+            ...(step.interpretation === undefined ? {} : { interpretation: step.interpretation }),
           }));
     return {
       caseId: progress.caseId,
@@ -221,6 +228,11 @@ export function buildRunReportText(input: RunExportInput): string {
       }
       const observed = step.observed === undefined || (step.status === "ok" && !hasUsefulObservation(step)) ? "" : ` - observado: ${step.observed}`;
       lines.push(`    ${step.index}. [${STEP_STATUS_LABEL[step.status]}] (${describeStepKind(step)}) ${step.description}`, `       Razón del agente: ${step.reason}${observed}`);
+      const verification = verificationView(step);
+      if (verification !== null) {
+        lines.push(`       ${verification.headline}`);
+        if (verification.interpretation !== undefined) lines.push(`       Interpretación: ${verification.interpretation}`);
+      }
       if (hasExecuted(step)) {
         lines.push(`       Imagen: ${step.screenshot ?? NO_IMAGE_LABEL.toLowerCase()}`);
       }

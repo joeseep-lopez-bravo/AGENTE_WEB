@@ -52,18 +52,32 @@ export const decisionReply = (decision: FakeDecision): string => JSON.stringify(
 
 export type Reply = string | Error;
 export type Route = (call: IcaChatRequest, index: number) => Reply;
+/** What the fake model answers to the expectation check (`verifyExpectation`); the observation is the page it was given. */
+export type SemanticRoute = (observation: string, call: IcaChatRequest) => Reply;
 
 /** Tokens each fake model call reports. */
 export const TOKENS_PER_CALL = 10;
 
-/** A fake ICA client that answers each call with `route`. It records every request as plain data. */
-export function routedClient(route: Route, usage = { promptTokens: 7, completionTokens: 3, totalTokens: TOKENS_PER_CALL }) {
+export const isVerifyCall = (call: IcaChatRequest): boolean => (call.messages[0]?.content ?? "").startsWith("You are a QA engineer verifying ONE expected result");
+export const observationOf = (call: IcaChatRequest): string => /<page_observation>\n([\s\S]*?)\n<\/page_observation>/.exec(userContent(call))?.[1] ?? "";
+
+export const verificationReply = (met: boolean, evidence: string, reason: string): string => JSON.stringify({ met, evidence, reason });
+/** The strict default: the expectation is never met. A test that needs a pass says so, with the evidence it wants accepted. */
+export const neverMet: SemanticRoute = () => verificationReply(false, "", "La página no muestra el resultado esperado.");
+
+/**
+ * A fake ICA client that answers each decision call with `route` (indexed by DECISION, so a verification call in
+ * between does not shift a script) and each expectation check with `semantic`. It records every request as plain
+ * data, verification included, so a test can scan all of them.
+ */
+export function routedClient(route: Route, usage = { promptTokens: 7, completionTokens: 3, totalTokens: TOKENS_PER_CALL }, semantic: SemanticRoute = neverMet) {
   const calls: IcaChatRequest[] = [];
+  let decisions = 0;
   const client: ChatClient = {
     async chat(call): Promise<IcaChatResult> {
       const { signal: _signal, ...recordable } = call;
       calls.push(structuredClone(recordable));
-      const reply = route(call, calls.length - 1);
+      const reply = isVerifyCall(call) ? semantic(observationOf(call), call) : route(call, decisions++);
       if (reply instanceof Error) throw reply;
       return { content: reply, model: "claude-sonnet-5-5", finishReason: "stop", usage };
     },
@@ -72,8 +86,8 @@ export function routedClient(route: Route, usage = { promptTokens: 7, completion
 }
 
 /** A fake model that follows a script: one decision per call, the last one repeating. */
-export function scriptedClient(decisions: readonly FakeDecision[]) {
-  return routedClient((_call, index) => decisionReply(decisions[Math.min(index, decisions.length - 1)]!));
+export function scriptedClient(decisions: readonly FakeDecision[], semantic: SemanticRoute = neverMet) {
+  return routedClient((_call, index) => decisionReply(decisions[Math.min(index, decisions.length - 1)]!), undefined, semantic);
 }
 
 export const userContent = (call: IcaChatRequest): string => call.messages.find((message) => message.role === "user")?.content ?? "";
@@ -89,6 +103,8 @@ export const deps = (client: ChatClient, overrides: Partial<OperationDeps> = {})
 export interface FakePage {
   title?: string;
   text?: string;
+  /** The visible plain text the page shows (the optional `pageText` of the snapshot). */
+  pageText?: string;
   links?: string[];
 }
 
@@ -144,7 +160,7 @@ export function fakeDriver(options: FakeDriverOptions = {}) {
       log.snapshots += 1;
       if (options.snapshotThrows === true) throw new Error("snapshot failed");
       const page = options.pages?.[current] ?? {};
-      return { url: current, title: page.title ?? "", text: options.snapshotText?.() ?? page.text ?? "" };
+      return { url: current, title: page.title ?? "", text: options.snapshotText?.() ?? page.text ?? "", ...(page.pageText === undefined ? {} : { pageText: page.pageText }) };
     },
     async visibleLinks() {
       return options.pages?.[current]?.links ?? [];
