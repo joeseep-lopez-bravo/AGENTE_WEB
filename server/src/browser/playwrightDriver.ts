@@ -142,6 +142,9 @@ const MAX_CLOSE_ATTEMPTS = 3;
 const EMPTY_PAGE_WAIT_MS = 5000;
 /** A big page can take a while to describe; the observation itself is cut to 7,000 characters by the agent. */
 const ARIA_SNAPSHOT_TIMEOUT_MS = 10_000;
+/** The visible text handed to the expectation check: a short read, cut to this many characters (see `DriverSnapshot.pageText`). */
+const PAGE_TEXT_TIMEOUT_MS = 3000;
+const MAX_PAGE_TEXT_CHARS = 1500;
 
 // Fixed text run in the page to list visible links. It is ours, not model output (X-28).
 const VISIBLE_LINKS_SCRIPT = `elements => elements
@@ -375,6 +378,30 @@ export function createPlaywrightDriver(options: PlaywrightDriverOptions): Browse
   }
 
   /**
+   * The text a person sees on the page, one piece per line, without repeats, cut to 1,500 characters. Only for the
+   * expectation check (the plain text a page shows, such as a title in a `span`). A page that cannot be read gives "".
+   */
+  async function readPageText(current: PwPage): Promise<string> {
+    try {
+      const raw = await current.locator("body").innerText({ timeout: PAGE_TEXT_TIMEOUT_MS });
+      const seen = new Set<string>();
+      const lines: string[] = [];
+      let used = 0;
+      for (const piece of raw.split("\n")) {
+        const line = collapse(piece);
+        if (line === "" || seen.has(line)) continue;
+        if (used + line.length + 1 > MAX_PAGE_TEXT_CHARS) break;
+        seen.add(line);
+        lines.push(line);
+        used += line.length + 1;
+      }
+      return lines.join("\n");
+    } catch {
+      return "";
+    }
+  }
+
+  /**
    * A click (X-68). The target the agent asked for is tried first, with most of the time; if it is not there, the same
    * name is looked for in the other ways a page can name a clickable thing, in this order, and the first that works
    * wins:
@@ -594,7 +621,8 @@ export function createPlaywrightDriver(options: PlaywrightDriverOptions): Browse
       // kept, the clickables that have no role and a notice when a dialog covers the page or the page looks like a robot
       // or CAPTCHA wall or an error page, at most 7,000 characters. None of it depends on the window size.
       const clickables = scan === undefined ? [] : clickablesForObservation(scan.clickables);
-      return { url, title, text: buildObservation(raw, { url, title, clickables, overlay }), overlay };
+      const pageText = await readPageText(current);
+      return { url, title, text: buildObservation(raw, { url, title, clickables, overlay }), overlay, ...(pageText === "" ? {} : { pageText }) };
     },
 
     async visibleLinks() {

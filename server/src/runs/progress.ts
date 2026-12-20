@@ -23,6 +23,12 @@ export interface StepProgress {
   readonly observed?: string;
   /** Evidence id of the screenshot taken right after the step ran (X-54). Absent for a refused step or when no image could be taken. */
   readonly screenshot?: string;
+  /** On a check that ran: `literal` (words quoted in the case or shown by the page) or `semantic` (judged by meaning, with evidence). */
+  readonly verifiedBy?: TraceEntry["verifiedBy"];
+  /** A `semantic` check: the exact piece of the page that shows the expected result. */
+  readonly evidence?: string;
+  /** A `semantic` check: why the page meets the expectation, or what it shows instead. */
+  readonly interpretation?: string;
 }
 
 export interface CaseProgress {
@@ -63,6 +69,9 @@ const fromTrace = (entry: TraceEntry): StepProgress => ({
   durationMs: entry.durationMs,
   ...(entry.observed === undefined ? {} : { observed: entry.observed }),
   ...(entry.screenshot === undefined ? {} : { screenshot: entry.screenshot }),
+  ...(entry.verifiedBy === undefined ? {} : { verifiedBy: entry.verifiedBy }),
+  ...(entry.evidence === undefined ? {} : { evidence: entry.evidence }),
+  ...(entry.interpretation === undefined ? {} : { interpretation: entry.interpretation }),
 });
 
 function updateCase(progress: RunProgress, caseId: string, change: (current: CaseProgress) => CaseProgress): RunProgress {
@@ -96,6 +105,9 @@ export function applyEvent(progress: RunProgress, event: RunEvent): RunProgress 
                 status: event.status,
                 ...(event.observed === undefined ? {} : { observed: event.observed }),
                 ...(event.screenshot === undefined ? {} : { screenshot: event.screenshot }),
+                ...(event.verifiedBy === undefined ? {} : { verifiedBy: event.verifiedBy }),
+                ...(event.evidence === undefined ? {} : { evidence: event.evidence }),
+                ...(event.interpretation === undefined ? {} : { interpretation: event.interpretation }),
               }
             : step,
         ),

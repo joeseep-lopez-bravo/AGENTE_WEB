@@ -13,6 +13,7 @@ export { analyzeTestConditions, DEFAULT_TEMPERATURE, TEMPERATURE_VARIABLE } from
 export { routeKnowledge, KNOWLEDGE_VERSION, type KnowledgeRoute } from "./knowledge/index.js";
 export {
   decideNextAction,
+  verifyExpectation,
   buildObservation,
   looksLikeBotWall,
   looksLikeSiteError,

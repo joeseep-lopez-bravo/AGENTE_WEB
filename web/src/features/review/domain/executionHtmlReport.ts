@@ -24,6 +24,7 @@ import {
   isGiveUpNote,
   tokenUsageOf,
   totalsOf,
+  verificationView,
   type CaseProgress,
   type RunSnapshot,
 } from "./execution";
@@ -236,6 +237,12 @@ function stepHtml(item: ReportCase, caseNumber: number, step: ReportStep, images
     parts.push(`<p><span class="lbl">Observado:</span> <span class="obs">${e(step.observed)}</span></p>`);
   } else if (step.observed !== undefined && hasUsefulObservation(step)) {
     parts.push(`<p><span class="lbl">Cómo se cerró:</span> <span class="obs">${e(step.observed)}</span></p>`);
+  }
+  const verification = verificationView(step);
+  if (verification !== null) {
+    parts.push(
+      `<p class="verified"><span class="lbl">${e(verification.headline)}</span>${verification.interpretation === undefined ? "" : ` <span class="obs">${e(verification.interpretation)}</span>`}</p>`,
+    );
   }
   if (!executed) {
     parts.push(`<p class="noimg">${e(NO_IMAGE_LABEL)}. ${e(step.status === "running" ? NO_IMAGE_RUNNING_NOTE : NO_IMAGE_REFUSED_NOTE)}</p>`);

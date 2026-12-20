@@ -48,6 +48,12 @@ const StepProgressSchema = z.strictObject({
   observed: z.string().max(2000).optional(),
   /** Evidence id of the image taken right after the step ran (X-54). Absent for a step still running, a refused one, or when none could be taken. */
   screenshot: z.string().min(1).max(200).optional(),
+  /** On a check that ran: `literal` (words quoted in the case or shown by the page) or `semantic` (judged by meaning, with evidence). */
+  verifiedBy: z.enum(["literal", "semantic"]).optional(),
+  /** A `semantic` check: the exact piece of the page that shows the expected result. Empty when it was not met. */
+  evidence: z.string().max(300).optional(),
+  /** A `semantic` check: why the page meets the expectation, or what it shows instead. */
+  interpretation: z.string().max(600).optional(),
 });
 
 const CaseProgressSchema = z.strictObject({
@@ -432,6 +438,32 @@ export const describeStepLine = (step: { readonly description: string; readonly 
 /** What the driver said when it closed a pop-up (the strategy used): worth showing even though the step worked (X-67). */
 export const hasUsefulObservation = (step: { readonly status: StepProgress["status"]; readonly action?: string | undefined; readonly observed?: string | undefined }): boolean =>
   step.observed !== undefined && step.status === "ok" && step.action === "dismiss_overlay";
+
+/** How a check was verified, said so the person can audit it (the "catálogo de productos" fix). */
+export const VERIFIED_LITERAL_LABEL = "Verificada por texto exacto";
+export const VERIFIED_SEMANTIC_LABEL = "Verificada por interpretación";
+
+export interface VerificationView {
+  readonly mode: "literal" | "semantic";
+  /** One line: the way, and for an interpretation that held, the exact piece of the page that shows it. */
+  readonly headline: string;
+  /** For an interpretation: why the page meets the expected result, or what it shows instead. */
+  readonly interpretation?: string;
+}
+
+/** The verification line of a check that ran, or `null` for any other step (and for a report from before it existed). */
+export function verificationView(step: {
+  readonly status: StepProgress["status"];
+  readonly verifiedBy?: "literal" | "semantic" | undefined;
+  readonly evidence?: string | undefined;
+  readonly interpretation?: string | undefined;
+}): VerificationView | null {
+  if (step.verifiedBy === "literal") return { mode: "literal", headline: VERIFIED_LITERAL_LABEL };
+  if (step.verifiedBy !== "semantic") return null;
+  const evidence = step.evidence?.trim() ?? "";
+  const headline = step.status === "ok" && evidence !== "" ? `${VERIFIED_SEMANTIC_LABEL}: ${evidence}` : `${VERIFIED_SEMANTIC_LABEL}: no se cumple`;
+  return { mode: "semantic", headline, ...(step.interpretation === undefined || step.interpretation === "" ? {} : { interpretation: step.interpretation }) };
+}
 
 /** The image under an executed step (X-54, X-57). Said when it is missing and in the reports. */
 export const NO_IMAGE_LABEL = "Sin imagen";

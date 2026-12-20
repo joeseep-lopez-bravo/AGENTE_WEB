@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ExecutionStepSchema, isExpectStep, type ExecutionStep } from "./execution.js";
+import { ExecutionStepSchema, MAX_EVIDENCE_CHARS, MAX_INTERPRETATION_CHARS, isExpectStep, type ExecutionStep } from "./execution.js";
 
 /**
  * Shapes the runner produces: the trace of each case, the run result and the progress events (v0.5.0).
@@ -9,6 +9,12 @@ import { ExecutionStepSchema, isExpectStep, type ExecutionStep } from "./executi
 export const CASE_VERDICTS = ["passed", "failed", "blocked"] as const;
 /** `refused`: the runner did not run the proposal (an ungrounded check, a risky click, a repeat). It is never a pass. */
 export const TRACE_STATUSES = ["ok", "failed", "refused"] as const;
+/**
+ * How an expectation was verified. `literal`: the driver looked for a text, element or address that the case quotes
+ * verbatim or that the page shows. `semantic`: the expectation is intent (prose, maybe in another language than the
+ * page), so a model judged it and the runner accepted it only with evidence that is a real piece of the page.
+ */
+export const VERIFIED_BY = ["literal", "semantic"] as const;
 export const EXPLORATION_STATUSES = ["ok", "failed", "skipped"] as const;
 export const RUN_STATUSES = ["completed", "cancelled", "timed_out"] as const;
 
@@ -38,6 +44,12 @@ export const TraceEntrySchema = z.strictObject({
   screenshot: z.string().min(1).optional(),
   /** The step as the agent proposed it: the exported spec is written from it. Absent for a `give_up` note. */
   step: ExecutionStepSchema.optional(),
+  /** On a check that ran: how it was verified (see `VERIFIED_BY`). Absent on every other entry. */
+  verifiedBy: z.enum(VERIFIED_BY).optional(),
+  /** A `semantic` check: the exact piece of the page (or its address) that shows the expectation. Empty when it is not met. */
+  evidence: z.string().max(MAX_EVIDENCE_CHARS).optional(),
+  /** A `semantic` check: why the page meets the expectation, or what it shows instead. Test data values are redacted. */
+  interpretation: z.string().max(MAX_INTERPRETATION_CHARS).optional(),
 });
 
 /** Why a case failed (X-12). `screenshot` is the evidence id the driver returned. */
@@ -123,6 +135,9 @@ export const RunEventSchema = z.discriminatedUnion("type", [
     status: z.enum(TRACE_STATUSES),
     observed: z.string().optional(),
     screenshot: z.string().optional(),
+    verifiedBy: z.enum(VERIFIED_BY).optional(),
+    evidence: z.string().optional(),
+    interpretation: z.string().optional(),
   }),
   z.strictObject({ type: z.literal("case_finished"), caseId: z.string(), result: CaseResultSchema }),
   z.strictObject({ type: z.literal("run_finished"), status: z.enum(RUN_STATUSES), totals: RunTotalsSchema }),
@@ -130,6 +145,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
 
 export type CaseVerdict = (typeof CASE_VERDICTS)[number];
 export type TraceStatus = (typeof TRACE_STATUSES)[number];
+export type VerifiedBy = (typeof VERIFIED_BY)[number];
 export type ExplorationStatus = (typeof EXPLORATION_STATUSES)[number];
 export type TraceEntry = z.infer<typeof TraceEntrySchema>;
 export type FailureDetail = z.infer<typeof FailureDetailSchema>;
@@ -140,10 +156,11 @@ export type RunEvent = z.infer<typeof RunEventSchema>;
 
 /**
  * The steps a replay needs (X-45): what worked, plus the checks the runner accepted and ran (a check that did not
- * hold stays: replaying it shows the defect). Refused proposals and failed actions are left out.
+ * hold stays: replaying it shows the defect). Refused proposals and failed actions are left out, and so is a check
+ * verified by interpretation: its text is not on the page (the exported spec replays the evidence instead).
  */
-export function replayableSteps(trace: readonly Pick<TraceEntry, "status" | "step">[]): ExecutionStep[] {
+export function replayableSteps(trace: readonly (Pick<TraceEntry, "status" | "step"> & { verifiedBy?: TraceEntry["verifiedBy"] })[]): ExecutionStep[] {
   return trace.flatMap((entry) =>
-    entry.step !== undefined && (entry.status === "ok" || (entry.status === "failed" && isExpectStep(entry.step))) ? [entry.step] : [],
+    entry.step !== undefined && entry.verifiedBy !== "semantic" && (entry.status === "ok" || (entry.status === "failed" && isExpectStep(entry.step))) ? [entry.step] : [],
   );
 }

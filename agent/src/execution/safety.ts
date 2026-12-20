@@ -29,7 +29,8 @@ function urlTokens(url: string): string[] {
 /**
  * Is the check quoted from `haystack` (normalized text of the case, or of its expected result)? The text of an
  * `expect_text`, the target of an `expect_visible` and a word of the path of an `expect_url` are compared without
- * accents or case, and singular and plural read alike.
+ * accents or case, and singular and plural read alike. It tells whether a check that held is ABOUT the expected result
+ * (a check about something else does not prove it); whether a check may run at all is `groundCheck` (grounding.ts).
  */
 export function isCheckQuotedFrom(check: CheckStep, haystack: string): boolean {
   if (check.action === "expect_url") return urlTokens(check.url).some((token) => isQuotedFrom(token, haystack));
@@ -37,26 +38,11 @@ export function isCheckQuotedFrom(check: CheckStep, haystack: string): boolean {
   return isQuotedFrom(quoted, haystack);
 }
 
-/**
- * Why a check is not accepted, or undefined when it is (X-41). A check is accepted only if its text or target
- * appears in the case: the agent cannot invent an easy check such as "the page has a link".
- */
-export function refuseUngroundedCheck(check: CheckStep, normalizedCase: string): string | undefined {
-  if (isCheckQuotedFrom(check, normalizedCase)) return undefined;
-  if (check.action === "expect_url") {
-    return "The URL check was refused: its path is not named in the case. Propose a check that quotes the case title, steps, expected result or test data.";
-  }
-  return "The check was refused: its text is not in the case. Propose a check that quotes the case title, steps, expected result or test data.";
-}
-
 /** The normalized expected result of the case, or undefined when the case does not state one (X-52). */
 export function expectedText(testCase: TestCase): string | undefined {
   const normalized = normalizeText(testCase.expectedResult ?? "");
   return normalized === "" ? undefined : normalized;
 }
-
-export const EXPECTED_RESULT_REFUSAL = (expected: string) =>
-  `The checks were refused: none of them is quoted from the expected result of the case ("${expected.length > 160 ? `${expected.slice(0, 160)}...` : expected}"). At least one check must verify what the expected result says, not only the title or the steps.`;
 
 /** Names of actions with irreversible or purchase effects (X-48), in English and Spanish, on normalized text. */
 const RISKY_NAME =

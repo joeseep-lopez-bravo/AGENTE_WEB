@@ -42,6 +42,7 @@ import {
   tokenUsageOf,
   totalsOf,
   tracedCasesOf,
+  verificationView,
   type CaseProgress,
   type RunSnapshot,
   type RunSource,
@@ -83,6 +84,7 @@ function StepItem({
   const base = testId("execution-step", caseId, step.index);
   const screenshotUrl =
     step.screenshot === undefined || runId === null || runs === null ? "" : runs.service.evidenceUrl(runId, step.screenshot);
+  const verification = verificationView(step);
   return (
     <li className={`run-step run-step-${step.status}`} data-test-id={base}>
       <div className="run-step-head">
@@ -119,6 +121,12 @@ function StepItem({
           Cómo se cerró: {step.observed}
         </p>
       ) : null}
+      {verification === null ? null : (
+        <p className="hint" data-test-id={`${base}-verified`}>
+          <strong>{verification.headline}</strong>
+          {verification.interpretation === undefined ? null : <> {verification.interpretation}</>}
+        </p>
+      )}
       <StepImage base={base} step={step} src={screenshotUrl} />
     </li>
   );

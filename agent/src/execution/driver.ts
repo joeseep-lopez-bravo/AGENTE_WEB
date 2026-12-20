@@ -52,6 +52,13 @@ export interface DriverSnapshot {
   text: string;
   /** True when a modal dialog or overlay seems to cover the page (X-68). The text carries the same notice for the model. */
   overlay?: boolean;
+  /**
+   * The visible text of the page, one piece per line, at most 1,500 characters (the `innerText` of the body, so what a
+   * person sees, not hidden elements). It is NOT part of the observation the model decides with (that one lists the
+   * interactive elements and headings); it is only given to the expectation check, which needs the plain text a page
+   * shows ("Products" is a `span` on many pages, not a heading). Optional: an adapter that cannot read it omits it.
+   */
+  pageText?: string;
 }
 
 export interface PerformOptions {

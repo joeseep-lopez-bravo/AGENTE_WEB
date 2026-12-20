@@ -44,6 +44,7 @@ import {
   routedClient,
   scriptedClient,
   userContent,
+  verificationReply,
   type FakeDecision,
   type FakeDriverOptions,
 } from "./execution-fixtures.js";
@@ -455,15 +456,18 @@ describe("give-up policy in the loop (X-69, X-72)", () => {
     }
   });
 
-  it("the place was reached but the thing is not there: asked for a check, the browser says it is absent and the case is FAILED, not blocked (X-72)", async () => {
+  it("the place was reached but the thing is not there: asked for a check, the case is FAILED, not blocked, and says what the page shows (X-72)", async () => {
     const { driver } = incidentStore({ found: false });
-    const { client } = scriptedClient([dismissOverlay, fillSearch, pressEnter, checkProduct]);
+    // The heading the case names is not on the page, so the expected result is judged by meaning; the judge reads the page.
+    const { client } = scriptedClient([dismissOverlay, fillSearch, pressEnter, checkProduct], (observation) =>
+      observation.includes("No hay resultados") ? verificationReply(false, "", 'La página muestra "No hay resultados para spyderprint".') : verificationReply(true, "x", "x"),
+    );
     const result = await runCases(options(driver, client));
     expect(result.cases[0]).toMatchObject({ verdict: "failed", reached: 2 });
     expect(result.cases[0]!.failure).toMatchObject({
       description: expect.stringContaining("datacolor SpyderPrint"),
-      observed: 'The page shows "No hay resultados para spyderprint".',
-      expected: expect.any(String),
+      observed: expect.stringContaining('La página muestra "No hay resultados para spyderprint".'),
+      expected: "Se muestra la página del producto datacolor SpyderPrint",
     });
     expect(result.totals).toEqual({ passed: 0, failed: 1, blocked: 0 });
   });

@@ -13,7 +13,7 @@ import {
 export interface TracedCase {
   caseId: string;
   title: string;
-  trace: readonly Pick<TraceEntry, "status" | "step" | "reason">[];
+  trace: readonly Pick<TraceEntry, "status" | "step" | "reason" | "verifiedBy" | "evidence">[];
 }
 
 export interface SpecOptions {
@@ -84,8 +84,8 @@ function stepCode(step: ExecutionStep): string {
 }
 
 /** Why a case cannot be exported, or undefined when it can. A trace that leaves the origin is never written as a test. */
-function exportProblem(steps: readonly ExecutionStep[], baseUrl: string): string | undefined {
-  if (!steps.some(isExpectStep)) return "the case ran no accepted check, so there is nothing to replay";
+function exportProblem(steps: readonly ExecutionStep[], baseUrl: string, hasEvidence: boolean): string | undefined {
+  if (!hasEvidence && !steps.some(isExpectStep)) return "the case ran no accepted check, so there is nothing to replay";
   for (const step of steps) {
     if (step.action !== "goto") continue;
     const resolved = resolveStepUrl(step.url, baseUrl);
@@ -94,18 +94,40 @@ function exportProblem(steps: readonly ExecutionStep[], baseUrl: string): string
   return undefined;
 }
 
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The replay of an expectation that was verified by interpretation (its literal text was never on the page): the
+ * evidence the judge quoted, which is real page text. An address is checked against the URL, anything else as text of
+ * the page. The comment says it was interpreted, so a person reading the spec knows where the check came from.
+ */
+function evidenceCode(evidence: string): string[] {
+  const check = /^(https?:\/\/|\/)/.test(evidence)
+    ? `await expect(page).toHaveURL(new RegExp(${lit(escapeRegExp(evidence))}));`
+    : `await expect(page.locator("body")).toContainText(${lit(evidence)});`;
+  return [`${INDENT}// Verified by interpretation at run time (the expected result is prose): the page showed ${lit(commentText(evidence))}.`, `${INDENT}${check}`];
+}
+
+type Replay = { step: ExecutionStep; reason: string } | { evidence: string };
+
 function testBlock(item: TracedCase, baseUrl: string): string[] {
   const title = lit(commentText(`${item.caseId} - ${item.title}`));
-  const replay = item.trace.flatMap((entry) => (entry.step !== undefined && replayableSteps([entry]).length === 1 ? [{ step: entry.step, reason: entry.reason }] : []));
-  const problem = exportProblem(
-    replay.map((entry) => entry.step),
-    baseUrl,
-  );
+  const replay: Replay[] = item.trace.flatMap((entry): Replay[] => {
+    if (entry.step !== undefined && replayableSteps([entry]).length === 1) return [{ step: entry.step, reason: entry.reason }];
+    if (entry.verifiedBy === "semantic" && entry.status === "ok" && entry.evidence !== undefined && entry.evidence.trim() !== "") return [{ evidence: entry.evidence.trim() }];
+    return [];
+  });
+  const steps = replay.flatMap((entry) => ("step" in entry ? [entry.step] : []));
+  const problem = exportProblem(steps, baseUrl, replay.some((entry) => "evidence" in entry));
   if (problem !== undefined) {
     return [`test.fixme(${title}, async () => {`, `${INDENT}// Not exported: ${commentText(problem)}`, "});"];
   }
   const lines = [`test(${title}, async ({ page }) => {`, `${INDENT}await page.goto(BASE_URL);`];
   for (const entry of replay) {
+    if ("evidence" in entry) {
+      lines.push(...evidenceCode(entry.evidence));
+      continue;
+    }
     // The case step the action worked on, or `obstacle` for something that only blocked the page (X-49).
     const label = entry.step.advances === "obstacle" ? "Obstacle (a dialog or banner that blocked the page)" : `Case step ${entry.step.advances}`;
     lines.push(`${INDENT}// ${label}: ${commentText(entry.reason)}`, `${INDENT}${stepCode(entry.step)}`);
