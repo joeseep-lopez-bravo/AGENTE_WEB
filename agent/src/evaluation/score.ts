@@ -162,7 +162,7 @@ export function aggregateMeasures(runs: readonly ScoredRun[]): Measures {
     ["gapsOkRate", rate(content.map((run) => run.score.gapsOk))],
     ["blockersOkRate", rate(content.map((run) => run.score.blockersOk))],
     ["caseLimitOkRate", rate(content.map((run) => run.score.caseLimitOk))],
-    ["repairRate", rate(completedSummaries.map((summary) => summary.attempts > 1))],
+    ["repairRate", rate(completedSummaries.map((summary) => (summary.repairs ?? Math.max(0, summary.attempts - 1)) > 0))],
     ["p95LatencyMs", percentile(timed, 0.95)],
   ];
   return Object.fromEntries(entries.filter((entry): entry is [MeasureName, number] => entry[1] !== undefined));

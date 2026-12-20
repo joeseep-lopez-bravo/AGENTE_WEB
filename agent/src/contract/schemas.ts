@@ -294,6 +294,12 @@ export const ERROR_CODES = [
 export const ResponseMetaSchema = z.strictObject({
   model: text,
   attempts: z.number().int().min(1),
+  /**
+   * Extra calls the operation made only because a reply had to be fixed: the one repair of a reply that did not meet the
+   * contract, and each targeted repair of the two-stage design (v0.6.0, additive). It is NOT the number of calls: the two
+   * stages of the design are `attempts: 2` with `repairs: 0`. Absent on responses that do not count it.
+   */
+  repairs: z.number().int().min(0).optional(),
   /** Wall-clock time of the whole operation, repair attempts included. */
   latencyMs: z.number().int().nonnegative().optional(),
   usage: z

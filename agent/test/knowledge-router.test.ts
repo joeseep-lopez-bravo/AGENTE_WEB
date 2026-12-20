@@ -8,6 +8,7 @@ import {
   normalizeForRouting,
   renderKnowledge,
   routeKnowledge,
+  techniqueSignals,
   type KnowledgeModule,
   type KnowledgeModuleId,
   type RouterStory,
@@ -282,5 +283,46 @@ describe("renderKnowledge", () => {
     expect(renderKnowledge([mod("decision-table"), mod("state-transition")])).toBe(
       "### Module decision-table\ncontent of decision-table\n\n### Module state-transition\ncontent of state-transition",
     );
+  });
+});
+
+describe("techniqueSignals: the signals the stage 1 validators require items for", () => {
+  const kinds = (text: string) => techniqueSignals(text).map((signal) => signal.kind);
+
+  it("raises a boundary signal with its evidence words, in Spanish and in English, without accents", () => {
+    expect(kinds("La sesión expira después de 30 minutos de inactividad.")).toContain("boundary");
+    expect(kinds("The amount must be at most 5000 per day.")).toContain("boundary");
+    const evidence = techniqueSignals("The link expires after 24 hours.").find((signal) => signal.kind === "boundary")!.evidence;
+    expect(evidence).toContain("24 hours");
+  });
+
+  it("raises a decision signal when conditions are joined or several rule words appear", () => {
+    expect(kinds("Si el cliente es gold y el cupón es válido, se aplica el descuento.")).toContain("decision");
+    expect(kinds("Gold members get a discount; coupons cannot be combined.")).toContain("decision");
+    expect(kinds("The user signs in.")).not.toContain("decision");
+  });
+
+  it("asks more for a state signal than the router does for its module: two everyday words are not a state model", () => {
+    const weak = "The balance is available after the transfer.";
+    expect(detectSignals(weak).state.length).toBe(2);
+    expect(route({ story: weak }).modules.map((module) => module.id)).toContain("state-transition");
+    expect(kinds(weak)).not.toContain("state");
+    // A word that is about states by definition, or three state words, is enough.
+    expect(kinds("The account status changes when it is deactivated.")).toContain("state");
+    expect(kinds("The seat is booked, then cancelled, and becomes available again.")).toContain("state");
+  });
+
+  it("is empty for a text without limits, rules or states", () => {
+    expect(techniqueSignals("As a user I want to see my profile.")).toEqual([]);
+    expect(techniqueSignals("")).toEqual([]);
+  });
+
+  it("agrees with the router on boundary and decision: where it raises one, the router chooses that module", () => {
+    for (const text of ["The session expires after 30 minutes.", "Gold members get a discount; coupons cannot be combined.", "Si el cliente es gold y el cupón es válido, se aplica el descuento."]) {
+      const signals = kinds(text);
+      const chosen = route({ story: text }).modules.map((module) => module.id);
+      if (signals.includes("boundary")) expect(chosen).toContain("boundary-value-analysis");
+      if (signals.includes("decision")) expect(chosen).toContain("decision-table");
+    }
   });
 });

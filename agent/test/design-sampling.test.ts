@@ -154,7 +154,7 @@ describe("analyzeTestConditions (K-05)", () => {
     expect(response.coverageItems[0]).toMatchObject({ id: "CI-001", kind: "main_flow" });
     expect(response.contractVersion).toBe("0.6.0");
     expect(response.reviewStatus).toBe("proposed");
-    expect(response.meta.coverage).toMatchObject({ items: 6, covered: 0, mainFlowCovered: true, status: "complete" });
+    expect(response.meta.coverage).toMatchObject({ items: FULL_ITEMS.length, covered: 0, mainFlowCovered: true, status: "complete" });
     expect(response.meta.usage).toEqual({ promptTokens: 100, completionTokens: 50, totalTokens: 150 });
     expect(calls[0]!.temperature).toBe(0.2);
   });

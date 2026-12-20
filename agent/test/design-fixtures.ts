@@ -49,13 +49,20 @@ const item = (spec: ItemSpec, position: number) => ({
 
 export const MAIN_FLOW: ItemSpec = { sourceRefs: [story, ac(1)], technique: "acceptance_criteria_based", kind: "main_flow", description: "A registered user signs in with a valid email and password", risk: "high" };
 export const REJECT_PASSWORD: ItemSpec = { sourceRefs: [ac(1)], technique: "error_guessing", kind: "negative", description: "A wrong password is rejected" };
-export const LOCK_ON_THIRD: ItemSpec = { sourceRefs: [ac(2)], technique: "state_transition", kind: "transition", description: "The account is locked after the third failed attempt", risk: "high" };
-export const LOCKED_REFUSES: ItemSpec = { sourceRefs: [ac(2)], technique: "state_transition", kind: "transition", description: "A locked account cannot sign in" };
-export const SESSION_ACTIVE: ItemSpec = { sourceRefs: [ac(3)], technique: "boundary_value_analysis", kind: "boundary", description: "The session is still active after 29 minutes", group: "inactivity limit 30 minutes" };
-export const SESSION_EXPIRED: ItemSpec = { sourceRefs: [ac(3)], technique: "boundary_value_analysis", kind: "boundary", description: "The session is expired after 30 minutes", group: "inactivity limit 30 minutes" };
+// The descriptions of items that share a source and a kind are in alphabetical order: that is the canonical order (K-08).
+export const LOCK_ON_THIRD: ItemSpec = { sourceRefs: [ac(2)], technique: "state_transition", kind: "transition", description: "Account locked on the third failed attempt", risk: "high" };
+export const LOCKED_REFUSES: ItemSpec = { sourceRefs: [ac(2)], technique: "state_transition", kind: "transition", description: "Locked account cannot sign in" };
+/** The story states a 30 minute limit, so the analysis needs partitions as well as boundaries (a signal of the router). */
+export const SESSION_SHORT_CLASS: ItemSpec = { sourceRefs: [ac(3)], technique: "equivalence_partitioning", kind: "partition", description: "Class 1 (valid): a session idle under the limit stays active" };
+export const SESSION_LONG_CLASS: ItemSpec = { sourceRefs: [ac(3)], technique: "equivalence_partitioning", kind: "partition", description: "Class 2 (invalid): a session idle over the limit expires" };
+export const SESSION_ACTIVE: ItemSpec = { sourceRefs: [ac(3)], technique: "boundary_value_analysis", kind: "boundary", description: "Below the limit: the session is still active after 29 minutes", group: "inactivity limit 30 minutes" };
+export const SESSION_EXPIRED: ItemSpec = { sourceRefs: [ac(3)], technique: "boundary_value_analysis", kind: "boundary", description: "Past the limit: the session is expired after 30 minutes", group: "inactivity limit 30 minutes" };
 
-/** The complete analysis of the login story: six items, every criterion covered, every minimum met. */
-export const FULL_ITEMS: ItemSpec[] = [MAIN_FLOW, REJECT_PASSWORD, LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_ACTIVE, SESSION_EXPIRED];
+/**
+ * The complete analysis of the login story: eight items in canonical order, every criterion covered, every minimum met and
+ * every signal of the story (a limit, a lockout) answered with the items of its technique.
+ */
+export const FULL_ITEMS: ItemSpec[] = [MAIN_FLOW, REJECT_PASSWORD, LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_SHORT_CLASS, SESSION_LONG_CLASS, SESSION_ACTIVE, SESSION_EXPIRED];
 
 export const analysisReply = (specs: readonly ItemSpec[], extra: Record<string, unknown> = {}) =>
   JSON.stringify({ coverageItems: specs.map(item), coverageGaps: [], assumptions: [], ...extra });

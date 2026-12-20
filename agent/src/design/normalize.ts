@@ -22,9 +22,11 @@ export function sourceOrder(ref: SourceRef, criteria: readonly string[]): number
 const itemId = (position: number) => `CI-${String(position).padStart(3, "0")}`;
 
 /**
- * Puts the items in canonical order (source order, then kind, then the order the model gave them) and gives them the ids
- * CI-001, CI-002... in that order, so the same analysis always has the same ids. A second `main_flow` item is kept as an
- * `acceptance` item (the first one, preferring the one that cites the story, stays the main flow). Returns new objects.
+ * Puts the items in canonical order (source order, then kind, then the limit they belong to, then their description) and
+ * gives them the ids CI-001, CI-002... in that order, so the same analysis always has the same ids, whatever order the
+ * model listed them in. Only items that are identical in all of those keep the order the model gave. A second `main_flow`
+ * item is kept as an `acceptance` item (the first one, preferring the one that cites the story, stays the main flow).
+ * Returns new objects.
  */
 export function canonicalizeItems(items: readonly CoverageItem[], criteria: readonly string[]): CoverageItem[] {
   const mainFlows = items.filter((item) => item.kind === "main_flow");
@@ -37,7 +39,15 @@ export function canonicalizeItems(items: readonly CoverageItem[], criteria: read
     source: Math.min(...item.sourceRefs.map((ref) => sourceOrder(ref, criteria))),
     kind: KIND_ORDER.indexOf(item.kind),
   }));
-  keyed.sort((a, b) => a.source - b.source || a.kind - b.kind || a.index - b.index);
+  const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  keyed.sort(
+    (a, b) =>
+      a.source - b.source ||
+      a.kind - b.kind ||
+      compareText(a.item.group ?? "", b.item.group ?? "") ||
+      compareText(a.item.description, b.item.description) ||
+      a.index - b.index,
+  );
   return keyed.map(({ item }, position) => ({ ...item, id: itemId(position + 1) }));
 }
 

@@ -14,7 +14,7 @@ import {
 } from "../contract/index.js";
 import { failedResponse, invalidInput, modelFor, runWithRepair, type OperationDeps, type Parsed } from "../chain/runner.js";
 import { evaluateGate } from "../gate/index.js";
-import { renderKnowledge, routeKnowledge } from "../knowledge/router.js";
+import { renderKnowledge, routeKnowledge, storyText, techniqueSignals } from "../knowledge/router.js";
 import { dropNulls, extractJson } from "../review/output.js";
 import { Tally, buildMeta, targetedRepairCall, type StageEnv, type StageResult } from "./context.js";
 import { canonicalizeItems } from "./normalize.js";
@@ -142,9 +142,12 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
 
   let items = canonicalizeItems(run.value.output.coverageItems, criteria);
   let gaps = mergeGaps(run.value.output.coverageGaps, []);
-  const assumptions = run.value.output.assumptions;
+  let assumptions = run.value.output.assumptions;
+  // What the story's own words call for (K-07): the router's signals, read once; the validators require their items.
+  const signals = techniqueSignals(storyText(request));
+  const criterionSignals = new Map(request.acceptanceCriteria.map((criterion) => [criterion.id, techniqueSignals(criterion.text)] as const));
   const validate = (current: readonly CoverageItem[], currentGaps: readonly CoverageGap[]) =>
-    validateCoverageItems(current, { criteria, gaps: currentGaps.map((gap) => gap.sourceRef) });
+    validateCoverageItems(current, { criteria, gaps: currentGaps.map((gap) => gap.sourceRef), signals, criterionSignals });
 
   let checks = validate(items, gaps);
   const repairProblems: string[] = [];
@@ -161,6 +164,13 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
       // The items that exist stay; the new ones are appended, and the canonical order gives everything its final id.
       items = canonicalizeItems([...items, ...outcome.value.coverageItems], criteria);
       gaps = mergeGaps(gaps, outcome.value.coverageGaps);
+      // A gap the analysis declared on a testable criterion is withdrawn once the criterion has its items.
+      const withdrawn = new Set(toRepair.filter((check) => check.code === "criterion_declared_gap_but_testable").flatMap((check) => check.ids));
+      const citedNow = new Set(items.flatMap((item) => item.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : undefined))));
+      gaps = gaps.filter((gap) => !(gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && withdrawn.has(gap.sourceRef.id) && citedNow.has(gap.sourceRef.id)));
+      // What the repair says is missing goes where the policy puts it: in the assumptions the new items rely on.
+      const known = new Set(assumptions.map((assumption) => assumption.id));
+      assumptions = [...assumptions, ...outcome.value.assumptions.filter((assumption) => !known.has(assumption.id))];
       checks = validate(items, gaps);
     } else {
       repairProblems.push(outcome.reason);

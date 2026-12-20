@@ -21,9 +21,12 @@ const story = { kind: "story" } as const;
 const ac1 = { kind: "acceptance_criterion", id: "AC-1" } as const;
 
 const mainFlow = { id: "CI-001", sourceRefs: [story, ac1], technique: "acceptance_criteria_based", kind: "main_flow", description: "A customer transfers a valid amount", risk: "high" };
-const aboveLimit = { id: "CI-002", sourceRefs: [ac1], technique: "boundary_value_analysis", kind: "boundary", description: "An amount of 0.01 is accepted", risk: "medium", group: "minimum amount" };
-const atLimit = { id: "CI-003", sourceRefs: [ac1], technique: "boundary_value_analysis", kind: "boundary", description: "An amount of 0 is rejected", risk: "medium", group: "minimum amount" };
-const COMPLETE_ITEMS = [mainFlow, aboveLimit, atLimit];
+// The criterion states a numeric limit ("greater than 0"): the story's signals ask for partitions as well as boundaries.
+const invalidClass = { id: "CI-002", sourceRefs: [ac1], technique: "equivalence_partitioning", kind: "partition", description: "Invalid class: an amount of zero or less", risk: "medium" };
+const validClass = { id: "CI-003", sourceRefs: [ac1], technique: "equivalence_partitioning", kind: "partition", description: "Valid class: an amount above zero", risk: "medium" };
+const atLimit = { id: "CI-004", sourceRefs: [ac1], technique: "boundary_value_analysis", kind: "boundary", description: "An amount of 0 is rejected", risk: "medium", group: "minimum amount" };
+const aboveLimit = { id: "CI-005", sourceRefs: [ac1], technique: "boundary_value_analysis", kind: "boundary", description: "An amount of 0.01 is accepted", risk: "medium", group: "minimum amount" };
+const COMPLETE_ITEMS = [mainFlow, invalidClass, validClass, atLimit, aboveLimit];
 
 const analysisReply = (items: readonly object[]): string => JSON.stringify({ coverageItems: items, coverageGaps: [], assumptions: [] });
 
@@ -116,9 +119,12 @@ describe("POST /api/review, mode cases: the two stages reach the browser untouch
     const body = JSON.parse((await send()).body) as Extract<ReviewResponse, { status: "completed" }>;
 
     expect(body.status).toBe("completed");
-    expect(body.testCases).toHaveLength(3);
-    expect(body.meta.coverageItems?.map((entry) => entry.id)).toEqual(["CI-001", "CI-002", "CI-003"]);
-    expect(body.meta.coverage).toEqual({ items: 3, covered: 3, mainFlowCovered: true, status: "complete" });
+    expect(body.testCases).toHaveLength(5);
+    expect(body.meta.coverageItems?.map((entry) => entry.id)).toEqual(["CI-001", "CI-002", "CI-003", "CI-004", "CI-005"]);
+    expect(body.meta.coverage).toEqual({ items: 5, covered: 5, mainFlowCovered: true, status: "complete" });
+    // The two stages are two calls and no repair (`attempts` counts calls, `repairs` only the ones that fixed a reply).
+    expect(body.meta.attempts).toBe(2);
+    expect(body.meta.repairs).toBe(0);
     expect(body.meta.knowledgeVersion).toEqual(expect.any(String));
     expect(body.meta.knowledgeModules?.length).toBeGreaterThan(0);
     expect(body.meta.sampling).toEqual({ temperature: 0.2 });
@@ -126,6 +132,8 @@ describe("POST /api/review, mode cases: the two stages reach the browser untouch
       ["CI-001", "high"],
       ["CI-002", "medium"],
       ["CI-003", "medium"],
+      ["CI-004", "medium"],
+      ["CI-005", "medium"],
     ]);
   });
 
@@ -150,6 +158,8 @@ describe("POST /api/review, mode cases: the two stages reach the browser untouch
     expect(body.meta.coverage?.status).toBe("partial");
     expect(body.meta.coverage?.mainFlowCovered).toBe(false);
     expect(body.meta.coverage?.failedChecks?.some((check) => check.startsWith("main_flow_missing:"))).toBe(true);
+    // The targeted repair that did not help still counts as a repair, and the route sends the number untouched.
+    expect(body.meta.repairs).toBe(1);
     expect(body).toEqual(captured.response);
   });
 

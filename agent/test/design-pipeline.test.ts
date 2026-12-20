@@ -12,6 +12,8 @@ import {
   REJECT_PASSWORD,
   SESSION_ACTIVE,
   SESSION_EXPIRED,
+  SESSION_LONG_CLASS,
+  SESSION_SHORT_CLASS,
   TEST_MODULES,
   analysisReply,
   baseDeps,
@@ -58,8 +60,8 @@ describe("the two-stage cases pipeline (K-06)", () => {
       expect(testCase.technique).toBe(coverageItem.technique);
       expect(testCase.riskLevel).toBe(coverageItem.risk);
     });
-    expect(response.testCases.map((testCase) => testCase.id)).toEqual(["TC-001", "TC-002", "TC-003", "TC-004", "TC-005", "TC-006"]);
-    expect(response.meta.coverage).toEqual({ items: 6, covered: 6, mainFlowCovered: true, status: "complete" });
+    expect(response.testCases.map((testCase) => testCase.id)).toEqual(["TC-001", "TC-002", "TC-003", "TC-004", "TC-005", "TC-006", "TC-007", "TC-008"]);
+    expect(response.meta.coverage).toEqual({ items: 8, covered: 8, mainFlowCovered: true, status: "complete" });
   });
 
   it("gives the model the story as data, the items to the design, and the rules of each stage", async () => {
@@ -72,7 +74,7 @@ describe("the two-stage cases pipeline (K-06)", () => {
     expect(calls[1]!.messages[0]!.content).toContain("EXACTLY ONE test case per coverage item");
     const designData = calls[1]!.messages[1]!.content;
     expect(designData).toContain('"coverageItems"');
-    expect(designData).toContain("CI-006");
+    expect(designData).toContain("CI-008");
   });
 
   it("asks both stages for a low temperature, and the full mode for none (K-08)", async () => {
@@ -143,12 +145,29 @@ describe("the two-stage cases pipeline (K-06)", () => {
   });
 
   it("canonicalizes the items however the model ordered them, so the ids are stable", async () => {
-    const shuffled = [SESSION_EXPIRED, LOCKED_REFUSES, MAIN_FLOW, SESSION_ACTIVE, REJECT_PASSWORD, LOCK_ON_THIRD];
+    const shuffled = [SESSION_EXPIRED, SESSION_LONG_CLASS, LOCKED_REFUSES, MAIN_FLOW, SESSION_ACTIVE, SESSION_SHORT_CLASS, REJECT_PASSWORD, LOCK_ON_THIRD];
     const handler: Handler = (call) => (kindOf(call) === "analysis" ? analysisReply(shuffled) : designReply(FULL_ITEMS));
-    const { client } = scriptedClient(handler);
+    const { client, calls } = scriptedClient(handler);
     const response = completed(await reviewStory(casesRequest(), baseDeps(client)));
-    expect(response.meta.coverageItems!.map((item) => item.kind)).toEqual(["main_flow", "negative", "transition", "transition", "boundary", "boundary"]);
-    expect(response.meta.coverageItems!.map((item) => item.id)).toEqual(["CI-001", "CI-002", "CI-003", "CI-004", "CI-005", "CI-006"]);
+    expect(calls.map(kindOf)).toEqual(["analysis", "design"]);
+    expect(response.meta.coverageItems!.map((item) => item.kind)).toEqual(["main_flow", "negative", "transition", "transition", "partition", "partition", "boundary", "boundary"]);
+    expect(response.meta.coverageItems!.map((item) => item.id)).toEqual(["CI-001", "CI-002", "CI-003", "CI-004", "CI-005", "CI-006", "CI-007", "CI-008"]);
+    // Items that share a source and a kind are ordered by their own text, not by where the model put them (K-08).
+    expect(response.meta.coverageItems!.map((item) => item.description)).toEqual(FULL_ITEMS.map((item) => item.description));
+  });
+
+  it("gives the same ids to the same items in two different orders, and to the reverse order too", async () => {
+    const run = async (items: ItemSpec[]) => {
+      const handler: Handler = (call) => (kindOf(call) === "analysis" ? analysisReply(items) : designFromPrompt(call));
+      const { client } = scriptedClient(handler);
+      return completed(await reviewStory(casesRequest(), baseDeps(client))).meta.coverageItems!.map((item) => `${item.id} ${item.description}`);
+    };
+    const forward = await run([...FULL_ITEMS]);
+    expect(await run([...FULL_ITEMS].reverse())).toEqual(forward);
+    for (let seed = 1; seed <= 10; seed += 1) {
+      const random = seeded(seed);
+      expect(await run([...FULL_ITEMS].sort(() => random() - 0.5))).toEqual(forward);
+    }
   });
 });
 
@@ -194,7 +213,7 @@ describe("AC-K3: validators and the targeted repair", () => {
       if (kind === "analysis") return analysisReply([MAIN_FLOW, REJECT_PASSWORD, LOCK_ON_THIRD, LOCKED_REFUSES]);
       if (kind === "targeted") {
         repairMessage = call.messages[call.messages.length - 1]!.content;
-        return analysisReply([SESSION_ACTIVE, SESSION_EXPIRED]);
+        return analysisReply([SESSION_SHORT_CLASS, SESSION_LONG_CLASS, SESSION_ACTIVE, SESSION_EXPIRED]);
       }
       return designReply(FULL_ITEMS);
     };
@@ -205,9 +224,12 @@ describe("AC-K3: validators and the targeted repair", () => {
     expect(repairMessage).toContain("AC-3");
     expect(repairMessage).not.toContain("AC-2");
     expect(repairMessage).not.toContain("main_flow");
+    // The signals of the story (a limit) ask for what AC-3 needs, and nothing about the states it already has.
+    expect(repairMessage).toContain("no boundary item exists");
+    expect(repairMessage).not.toContain("transition");
     expect(repairMessage).toContain("MISSING coverage items");
     expect(repairMessage).toContain("Do not repeat the items you already returned");
-    expect(response.meta.coverage).toMatchObject({ items: 6, covered: 6, status: "complete" });
+    expect(response.meta.coverage).toMatchObject({ items: 8, covered: 8, status: "complete" });
     // The previous reply is part of the conversation, so the repair does not resend the existing items.
     expect(calls[1]!.messages[calls[1]!.messages.length - 2]!.role).toBe("assistant");
   });
@@ -233,7 +255,7 @@ describe("AC-K3: validators and the targeted repair", () => {
     let repairMessage = "";
     const handler: Handler = (call) => {
       const kind = kindOf(call);
-      if (kind === "analysis") return analysisReply([MAIN_FLOW, REJECT_PASSWORD, LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_ACTIVE]);
+      if (kind === "analysis") return analysisReply([MAIN_FLOW, REJECT_PASSWORD, LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_SHORT_CLASS, SESSION_LONG_CLASS, SESSION_ACTIVE]);
       if (kind === "targeted") {
         repairMessage = call.messages[call.messages.length - 1]!.content;
         return analysisReply([SESSION_EXPIRED]);
@@ -285,8 +307,8 @@ describe("AC-K3: validators and the targeted repair", () => {
     expect(repairMessage).toContain("no test case");
     expect(repairMessage).toContain("CI-004");
     expect(repairMessage).not.toContain("CI-001");
-    expect(response.testCases).toHaveLength(6);
-    expect(response.meta.coverage).toMatchObject({ covered: 6, status: "complete" });
+    expect(response.testCases).toHaveLength(8);
+    expect(response.meta.coverage).toMatchObject({ covered: 8, status: "complete" });
   });
 
   it("returns partial when the case is still missing after the repair, and says which item", async () => {
@@ -298,8 +320,8 @@ describe("AC-K3: validators and the targeted repair", () => {
     };
     const { client } = scriptedClient(handler);
     const response = completed(await reviewStory(casesRequest(), baseDeps(client)));
-    expect(response.testCases).toHaveLength(5);
-    expect(response.meta.coverage).toMatchObject({ items: 6, covered: 5, status: "partial", mainFlowCovered: true });
+    expect(response.testCases).toHaveLength(7);
+    expect(response.meta.coverage).toMatchObject({ items: 8, covered: 7, status: "partial", mainFlowCovered: true });
     expect(response.meta.coverage!.failedChecks!.join(" ")).toContain("case_missing");
     expect(response.meta.coverage!.failedChecks!.join(" ")).toContain("CI-004");
   });
@@ -329,25 +351,25 @@ describe("AC-K3: validators and the targeted repair", () => {
     const { client, calls } = scriptedClient(handler);
     const response = completed(await reviewStory(casesRequest(), baseDeps(client)));
     expect(calls.map(kindOf)).toEqual(["analysis", "design"]);
-    expect(response.testCases).toHaveLength(6);
-    expect(new Set(response.testCases.map((testCase) => testCase.id)).size).toBe(6);
+    expect(response.testCases).toHaveLength(8);
+    expect(new Set(response.testCases.map((testCase) => testCase.id)).size).toBe(8);
     expect(response.meta.coverage!.status).toBe("complete");
   });
 
   it("fixes a duplicated item id and a second main flow by itself (K-07, K-08)", async () => {
     const handler: Handler = (call) =>
       kindOf(call) === "analysis"
-        ? analysisReply([{ ...MAIN_FLOW, id: "CI-001" }, { ...REJECT_PASSWORD, id: "CI-001" }, { ...LOCK_ON_THIRD, kind: "main_flow", sourceRefs: [{ kind: "acceptance_criterion", id: "AC-2" }] }, LOCKED_REFUSES, SESSION_ACTIVE, SESSION_EXPIRED])
+        ? analysisReply([{ ...MAIN_FLOW, id: "CI-001" }, { ...REJECT_PASSWORD, id: "CI-001" }, { ...LOCK_ON_THIRD, kind: "main_flow", sourceRefs: [{ kind: "acceptance_criterion", id: "AC-2" }] }, LOCKED_REFUSES, SESSION_SHORT_CLASS, SESSION_LONG_CLASS, SESSION_ACTIVE, SESSION_EXPIRED])
         : designReply(FULL_ITEMS);
     const { client, calls } = scriptedClient(handler);
     const response = completed(await reviewStory(casesRequest(), baseDeps(client)));
     expect(calls).toHaveLength(2);
     expect(response.meta.coverageItems!.filter((item) => item.kind === "main_flow")).toHaveLength(1);
-    expect(new Set(response.meta.coverageItems!.map((item) => item.id)).size).toBe(6);
+    expect(new Set(response.meta.coverageItems!.map((item) => item.id)).size).toBe(8);
   });
 
   it("goes straight to partial for too many items, without asking the model to remove any", async () => {
-    const many: ItemSpec[] = [MAIN_FLOW, ...Array.from({ length: 16 }, (_, index) => ({ ...REJECT_PASSWORD, sourceRefs: [{ kind: "acceptance_criterion", id: `AC-${(index % 3) + 1}` }], description: `extra ${index}` })), LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_ACTIVE, SESSION_EXPIRED];
+    const many: ItemSpec[] = [MAIN_FLOW, ...Array.from({ length: 16 }, (_, index) => ({ ...REJECT_PASSWORD, sourceRefs: [{ kind: "acceptance_criterion", id: `AC-${(index % 3) + 1}` }], description: `extra ${index}` })), LOCK_ON_THIRD, LOCKED_REFUSES, SESSION_SHORT_CLASS, SESSION_LONG_CLASS, SESSION_ACTIVE, SESSION_EXPIRED];
     const handler: Handler = (call) => (kindOf(call) === "analysis" ? analysisReply(many) : designFromPrompt(call));
     const { client, calls } = scriptedClient(handler);
     const response = completed(await reviewStory(casesRequest(), baseDeps(client)));
@@ -468,7 +490,7 @@ describe("what stays as it was in the cases mode", () => {
     const response = completed(await reviewStory(casesRequest({}, { closed: false }), baseDeps(client)));
     expect(calls.map(kindOf)).toEqual(["analysis", "design", "rejected"]);
     expect(calls[2]!.messages[calls[2]!.messages.length - 1]!.content).toContain("provisional");
-    expect(response.testCases).toHaveLength(6);
+    expect(response.testCases).toHaveLength(8);
   });
 
   it("accepts provisional cases that cite existing ids when the story is not closed", async () => {

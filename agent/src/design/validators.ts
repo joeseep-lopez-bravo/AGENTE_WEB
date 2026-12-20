@@ -1,4 +1,5 @@
 import type { CoverageItem, SourceRef, TestCase } from "../contract/index.js";
+import type { TechniqueSignal } from "../knowledge/router.js";
 
 /**
  * Deterministic validators of the two-stage case design (K-07). They are pure: the coverage items or the cases in, a list
@@ -11,10 +12,15 @@ export type ItemCheckCode =
   | "main_flow_missing"
   | "main_flow_multiple"
   | "criterion_uncovered"
+  | "criterion_declared_gap_but_testable"
   | "duplicate_item_id"
   | "boundary_without_group"
   | "boundary_unpaired"
   | "technique_minimum"
+  | "missing_signal_boundary"
+  | "missing_signal_partition"
+  | "missing_signal_decision"
+  | "missing_signal_transition"
   | "too_few_items"
   | "too_many_items";
 
@@ -76,11 +82,66 @@ export interface ItemValidationContext {
   readonly criteria: readonly string[];
   /** The criteria the analysis declared untestable as written: they need no item. */
   readonly gaps: readonly SourceRef[];
+  /**
+   * The technique signals of the whole story (`techniqueSignals` of the router): each one requires the items of its
+   * technique. Absent or empty: nothing is required.
+   */
+  readonly signals?: readonly TechniqueSignal[];
+  /** The technique signals of each criterion's own text, by criterion id: a gap on one that has any is a gap on a testable criterion. */
+  readonly criterionSignals?: ReadonlyMap<string, readonly TechniqueSignal[]>;
 }
 
 const criterionIdOf = (ref: SourceRef): string | undefined => (ref.kind === "acceptance_criterion" ? ref.id : undefined);
 
 const list = (values: readonly string[]) => values.join(", ");
+
+const MAX_EVIDENCE_WORDS = 4;
+/** The words that raised a signal, quoted and without repeats, for the message of a check. */
+const evidenceOf = (signals: readonly TechniqueSignal[]): string =>
+  list([...new Set(signals.flatMap((signal) => signal.evidence))].slice(0, MAX_EVIDENCE_WORDS).map((word) => `"${word}"`));
+
+/**
+ * The checks of the technique signals of the story (stage 1): a story that states numeric limits needs boundary items
+ * (the two sides of an edge) and partition items; one that combines conditions needs decision rules; one with states
+ * needs transitions. The message names the evidence words, so the model sees why the item is required.
+ */
+function validateSignals(items: readonly CoverageItem[], signals: readonly TechniqueSignal[]): FailedCheck[] {
+  const has = (kind: CoverageItem["kind"], technique: CoverageItem["technique"]) => items.some((item) => item.kind === kind || item.technique === technique);
+  const checks: FailedCheck[] = [];
+  const missing = (code: ItemCheckCode, message: string): void => {
+    checks.push({ code, message, ids: [], repairable: true, fixedByCode: false });
+  };
+  for (const signal of signals) {
+    const words = evidenceOf([signal]);
+    if (signal.kind === "boundary") {
+      if (!has("boundary", "boundary_value_analysis")) {
+        missing(
+          "missing_signal_boundary",
+          `The story states numeric limits, ranges or amounts (evidence: ${words}) but no boundary item exists. Add boundary items (kind "boundary", technique boundary_value_analysis): for each limit, one item on each side of the edge, both with the same "group".`,
+        );
+      }
+      if (!has("partition", "equivalence_partitioning")) {
+        missing(
+          "missing_signal_partition",
+          `The story states numeric limits, ranges or amounts (evidence: ${words}) but no partition item exists. Add partition items (kind "partition", technique equivalence_partitioning): one per class of values, valid and invalid.`,
+        );
+      }
+    } else if (signal.kind === "decision") {
+      if (!has("decision_rule", "decision_table")) {
+        missing(
+          "missing_signal_decision",
+          `The story combines conditions that together decide an outcome (evidence: ${words}) but no decision-rule item exists. Add decision-rule items (kind "decision_rule", technique decision_table): one per feasible combination of conditions.`,
+        );
+      }
+    } else if (!has("transition", "state_transition")) {
+      missing(
+        "missing_signal_transition",
+        `The story describes states or events (evidence: ${words}) but no transition item exists. Add transition items (kind "transition", technique state_transition): the valid transitions and the invalid ones the story implies.`,
+      );
+    }
+  }
+  return checks;
+}
 
 export function validateCoverageItems(items: readonly CoverageItem[], context: ItemValidationContext): FailedCheck[] {
   const checks: FailedCheck[] = [];
@@ -126,8 +187,22 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
   if (uncovered.length > 0) {
     checks.push({
       code: "criterion_uncovered",
-      message: `These acceptance criteria have no coverage item and no coverage gap: ${list(uncovered)}. Add at least one item for each, or declare a coverage gap with the reason when the criterion cannot be tested as written.`,
+      message: `These acceptance criteria have no coverage item and no coverage gap: ${list(uncovered)}. Add at least one item for each, or declare a coverage gap with the reason only when the criterion has no observable outcome to check.`,
       ids: uncovered,
+      repairable: true,
+      fixedByCode: false,
+    });
+  }
+
+  // A gap is for a criterion with nothing to check. One that states a number, a rule or a state change is testable, even
+  // with open questions: the open detail belongs in the assumptions. Deterministic: it reads the criterion's own text.
+  const gappedButTestable = context.criteria.filter((id) => gapped.has(id) && !cited.has(id) && (context.criterionSignals?.get(id)?.length ?? 0) > 0);
+  if (gappedButTestable.length > 0) {
+    const described = gappedButTestable.map((id) => `${id} (${evidenceOf(context.criterionSignals?.get(id) ?? [])})`);
+    checks.push({
+      code: "criterion_declared_gap_but_testable",
+      message: `These criteria are declared as coverage gaps but state a concrete value, rule or state change, so they can be tested: ${list(described)}. Add items for them and record what is missing in "assumptions", not in a gap.`,
+      ids: gappedButTestable,
       repairable: true,
       fixedByCode: false,
     });
@@ -192,6 +267,8 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
       fixedByCode: false,
     });
   }
+
+  checks.push(...validateSignals(items, context.signals ?? []));
 
   return checks;
 }

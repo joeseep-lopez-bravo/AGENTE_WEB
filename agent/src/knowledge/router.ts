@@ -464,6 +464,61 @@ export function storyText(story: RouterStory): string {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The signals that call for a technique
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The three signals that ask for a test design technique, each with the rule that decides when the evidence is enough.
+ * The router uses them to choose modules and the stage 1 validators use the SAME predicates to require the items the
+ * technique produces, so the detection exists once.
+ */
+export const hasBoundarySignal = (signals: Signals): boolean => signals.boundary.length > 0;
+
+export const hasDecisionSignal = (signals: Signals): boolean => {
+  const conditionals = signals.decision.filter((item) => item.startsWith("conditions joined"));
+  const ruleWords = signals.decision.filter((item) => item.startsWith("rule word"));
+  return conditionals.length > 0 || ruleWords.length >= 2;
+};
+
+export const hasStateSignal = (signals: Signals): boolean => {
+  const strongState = signals.state.filter((item) => STATE_STRONG.some((word) => item === `state word: ${word}`));
+  return strongState.length > 0 || signals.state.length >= 2;
+};
+
+export type TechniqueSignalKind = "boundary" | "decision" | "state";
+
+export interface TechniqueSignal {
+  readonly kind: TechniqueSignalKind;
+  /** The words of the text that raised the signal, as the router reads them (normalized, without accents). */
+  readonly evidence: readonly string[];
+}
+
+/**
+ * State evidence strong enough to REQUIRE transition items. The router chooses the state module with two state words, but
+ * two everyday words ("after", "available", "approved") are common in stories that have no state model, and requiring
+ * items for them would force the analysis to invent. A required state signal needs a word that is about states by
+ * definition ("status", "estado", "lifecycle") or three different state words.
+ */
+export const hasRequiredStateSignal = (signals: Signals): boolean => {
+  const strongState = signals.state.filter((item) => STATE_STRONG.some((word) => item === `state word: ${word}`));
+  return strongState.length > 0 || signals.state.length >= 3;
+};
+
+/**
+ * The signals of a text for which the test analysis must produce items of the technique (stage 1 validators). Boundary and
+ * decision use the router's own predicates; state asks for more evidence (see `hasRequiredStateSignal`). Pure; empty when
+ * there are none.
+ */
+export function techniqueSignals(rawText: string): TechniqueSignal[] {
+  const signals = detectSignals(rawText);
+  return [
+    ...(hasBoundarySignal(signals) ? [{ kind: "boundary" as const, evidence: signals.boundary }] : []),
+    ...(hasDecisionSignal(signals) ? [{ kind: "decision" as const, evidence: signals.decision }] : []),
+    ...(hasRequiredStateSignal(signals) ? [{ kind: "state" as const, evidence: signals.state }] : []),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------
 // Choosing the modules
 // ---------------------------------------------------------------------------------------------
 
@@ -493,22 +548,21 @@ function signalCandidates(signals: Signals): Candidate[] {
   const candidates: Candidate[] = [];
   const evidence = (count: number) => Math.min(count, 10);
 
-  if (signals.boundary.length > 0) {
+  if (hasBoundarySignal(signals)) {
     const reason = `numeric limits, ranges or amounts in the story (${sample(signals.boundary)})`;
     candidates.push({ id: "boundary-value-analysis", relevance: 80 + evidence(signals.boundary.length), reason });
     candidates.push({ id: "equivalence-partitioning", relevance: 78 + evidence(signals.boundary.length), reason });
   }
-  const conditionals = signals.decision.filter((item) => item.startsWith("conditions joined"));
-  const ruleWords = signals.decision.filter((item) => item.startsWith("rule word"));
-  if (conditionals.length > 0 || ruleWords.length >= 2) {
+  if (hasDecisionSignal(signals)) {
+    const conditionals = signals.decision.filter((item) => item.startsWith("conditions joined"));
+    const ruleWords = signals.decision.filter((item) => item.startsWith("rule word"));
     candidates.push({
       id: "decision-table",
       relevance: 79 + evidence(conditionals.length * 2 + ruleWords.length),
       reason: `several conditions decide the outcome together (${sample(signals.decision)})`,
     });
   }
-  const strongState = signals.state.filter((item) => STATE_STRONG.some((word) => item === `state word: ${word}`));
-  if (strongState.length > 0 || signals.state.length >= 2) {
+  if (hasStateSignal(signals)) {
     candidates.push({
       id: "state-transition",
       relevance: 77 + evidence(signals.state.length),

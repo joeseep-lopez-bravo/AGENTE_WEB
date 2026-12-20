@@ -60,7 +60,7 @@ describe("runCasesEvaluation", () => {
     expect(calls).toHaveLength(3);
     expect(run.analysis.status).toBe("completed");
     expect(run.response).toMatchObject({ status: "completed", mode: "cases" });
-    expect(run.summary).toMatchObject({ example: "login", status: "completed", testCases: 6 });
+    expect(run.summary).toMatchObject({ example: "login", status: "completed", testCases: FULL_ITEMS.length });
     // 150 tokens for each of the three calls of this fake: the analysis (one call) and the two stages.
     expect(run.summary.status === "completed" && run.summary.totalTokens).toBe(450);
   });

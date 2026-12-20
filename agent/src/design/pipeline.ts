@@ -97,8 +97,15 @@ export async function designCases(request: ReviewRequest, deps: OperationDeps, m
   return checked.data;
 }
 
-/** The failure envelope of a stage names the stage; a cancellation or an ICA failure keeps its own message. */
+/** The errors that come from a model call: the stage that made it is part of the message, so a failure can be placed. */
+const CALL_ERRORS: readonly string[] = ["invalid_model_output", "ica_unavailable", "ica_bad_request", "ica_auth_failed", "timeout"];
+
+/**
+ * The failure envelope of a stage names the stage. A cancellation (an internal error) keeps its own message; so does the
+ * code and the retry flag of every failure: only the text gains the stage, which is how a failed record tells which of the
+ * two calls it was.
+ */
 function stageFailure(response: Extract<ReviewResponse, { status: "failed" }>, stage: string): ReviewResponse {
-  if (response.error.code !== "invalid_model_output") return response;
+  if (!CALL_ERRORS.includes(response.error.code)) return response;
   return { ...response, error: { ...response.error, message: `The ${stage} failed. ${response.error.message}` } };
 }
