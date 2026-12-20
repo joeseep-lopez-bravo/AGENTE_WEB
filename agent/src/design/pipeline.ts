@@ -78,12 +78,14 @@ export async function designCases(request: ReviewRequest, deps: OperationDeps, m
   const withCase = new Set(response.testCases.map((testCase) => testCase.coverageItemId));
   const mainFlow = stage1.items.find((item) => item.kind === "main_flow");
   const failedChecks = [...describeChecks(failed), ...problems];
+  const prunedLines = stage1.pruned.map(({ code, item }) => `${code}: ${item.description}`);
   const coverage: CoverageSummary = {
     items: stage1.items.length,
     covered: stage1.items.filter((item) => withCase.has(item.id)).length,
     mainFlowCovered: mainFlow !== undefined && withCase.has(mainFlow.id),
     status: failedChecks.length === 0 ? "complete" : "partial",
     ...(failedChecks.length === 0 ? {} : { failedChecks }),
+    ...(prunedLines.length === 0 ? {} : { pruned: prunedLines }),
   };
 
   const final: CompletedResponse = {

@@ -421,6 +421,33 @@ const distinctWords = (text: string, words: readonly string[]): string[] => {
   return [...new Set([...text.matchAll(pattern)].map((match) => match[0]))];
 };
 
+/**
+ * Words that name what a rule gives as its outcome ("rejected", "free", "costs", "approved"): a line that has a number AND
+ * one of them states a rule of the form "this value -> this outcome". Three such lines with two different outcomes are a
+ * rule set, which is a decision table even when no sentence joins conditions with "and" (shipping cost, loan eligibility).
+ */
+const OUTCOME_WORDS = [
+  "rejected", "approved", "accepted", "refused", "denied", "allowed", "blocked", "review", "free", "cost", "costs", "charge", "charged", "discount", "fee", "penalty", "applies", "applied",
+  "rechazado", "rechazada", "aprobado", "aprobada", "aceptado", "aceptada", "denegado", "denegada", "permitido", "permitida", "bloqueado", "bloqueada", "revision", "gratis", "cuesta", "cobra", "descuento", "aplica",
+] as const;
+const MIN_RULE_LINES = 3;
+const MIN_DISTINCT_OUTCOMES = 2;
+
+/** The evidence of a rule set in the text, as one item, or none. Reads line by line: each criterion is a line. */
+function ruleSetEvidence(text: string): string[] {
+  const pattern = wordList(OUTCOME_WORDS);
+  const outcomes = new Set<string>();
+  let lines = 0;
+  for (const line of text.split("\n")) {
+    if (!/\d/.test(line)) continue;
+    const found = [...line.matchAll(pattern)].map((match) => match[0].replace(/s$/, ""));
+    if (found.length === 0) continue;
+    lines += 1;
+    for (const word of found) outcomes.add(word);
+  }
+  return lines >= MIN_RULE_LINES && outcomes.size >= MIN_DISTINCT_OUTCOMES ? [`rule set: ${lines} lines with a number and an outcome (${[...outcomes].slice(0, 4).join(", ")})`] : [];
+}
+
 /** The words of the story that point to a technique or a concern. Pure: the text in, the evidence out. */
 export function detectSignals(rawText: string): Signals {
   const text = normalizeForRouting(rawText);
@@ -438,7 +465,7 @@ export function detectSignals(rawText: string): Signals {
 
   const conditionals = textHits(text, CONDITIONAL_WITH_CONJUNCTION).map((hit) => `conditions joined: "${hit.label}"`);
   const decisionWords = distinctWords(text, DECISION_WORDS);
-  const decision = [...conditionals, ...decisionWords.map((word) => `rule word: ${word}`)];
+  const decision = [...conditionals, ...decisionWords.map((word) => `rule word: ${word}`), ...ruleSetEvidence(text)];
 
   const strongState = distinctWords(text, STATE_STRONG);
   const stateWords = distinctWords(text, STATE_WORDS);
@@ -477,7 +504,8 @@ export const hasBoundarySignal = (signals: Signals): boolean => signals.boundary
 export const hasDecisionSignal = (signals: Signals): boolean => {
   const conditionals = signals.decision.filter((item) => item.startsWith("conditions joined"));
   const ruleWords = signals.decision.filter((item) => item.startsWith("rule word"));
-  return conditionals.length > 0 || ruleWords.length >= 2;
+  const ruleSets = signals.decision.filter((item) => item.startsWith("rule set"));
+  return conditionals.length > 0 || ruleWords.length >= 2 || ruleSets.length > 0;
 };
 
 export const hasStateSignal = (signals: Signals): boolean => {
@@ -494,14 +522,22 @@ export interface TechniqueSignal {
 }
 
 /**
+ * Words that are about WHEN something happens or that a deadline passes, not about a lifecycle: "after", "once" and the
+ * expiry family. A story whose only states are these has a threshold (30 minutes of inactivity, a link valid 24 hours),
+ * which the boundary items already test; requiring transition items for it only restates the threshold.
+ */
+const NOT_A_LIFECYCLE = new Set(["tras", "una vez", "once", "after", "despues de", "expira", "expirar", "expirada", "expired", "expires", "expire", "caduca", "caducar"]);
+
+/**
  * State evidence strong enough to REQUIRE transition items. The router chooses the state module with two state words, but
- * two everyday words ("after", "available", "approved") are common in stories that have no state model, and requiring
- * items for them would force the analysis to invent. A required state signal needs a word that is about states by
- * definition ("status", "estado", "lifecycle") or three different state words.
+ * two everyday words ("approved", "available") are common in stories that have no state model, and requiring items for
+ * them would force the analysis to invent. A required state signal needs a word that is about states by definition
+ * ("status", "estado", "lifecycle") or three different state words that are not just time or expiry words.
  */
 export const hasRequiredStateSignal = (signals: Signals): boolean => {
   const strongState = signals.state.filter((item) => STATE_STRONG.some((word) => item === `state word: ${word}`));
-  return strongState.length > 0 || signals.state.length >= 3;
+  const lifecycleWords = signals.state.filter((item) => !NOT_A_LIFECYCLE.has(item.replace("state word: ", "")));
+  return strongState.length > 0 || lifecycleWords.length >= 3;
 };
 
 /**

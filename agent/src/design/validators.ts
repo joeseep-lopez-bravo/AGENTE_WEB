@@ -51,14 +51,20 @@ export interface FailedCheck {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * PROVISIONAL (K-07, open question 2): how many coverage items a story may have. At least one per criterion that can be
- * tested, and at most `ITEMS_PER_CRITERION * max(criteria, 1) + ITEMS_BASE`: four per criterion (a typical decision rule
- * or boundary pair needs two to four) plus three for the main flow and the story-level negatives. To be calibrated with the
- * golden set.
+ * PROVISIONAL (K-07, open question 2): the CEILING on coverage items, not a target. At least one per criterion that can be
+ * tested, and at most `ITEMS_PER_CRITERION * max(criteria, 1) + ITEMS_BASE`: three per criterion (a boundary pair plus a
+ * negative or a rule is already generous) plus two for the main flow and a story-level negative. A story with a decision
+ * table gets four per criterion, because a rule set legitimately needs one item per feasible rule.
+ *
+ * Calibrated on the single-call baseline of the golden set (cases per criterion: discount 16/4, transfer 15-16/4, loan
+ * 8/5, shipping 5/4): the first real two-stage runs filled the old ceiling (4N+3) and went 2x to 20x above the baseline.
+ * To be recalibrated with the next real run.
  */
-export const ITEMS_PER_CRITERION = 4;
-export const ITEMS_BASE = 3;
-export const maxCoverageItems = (criteriaCount: number): number => ITEMS_PER_CRITERION * Math.max(criteriaCount, 1) + ITEMS_BASE;
+export const ITEMS_PER_CRITERION = 3;
+export const ITEMS_PER_CRITERION_WITH_RULES = 4;
+export const ITEMS_BASE = 2;
+export const maxCoverageItems = (criteriaCount: number, withDecisionRules = false): number =>
+  (withDecisionRules ? ITEMS_PER_CRITERION_WITH_RULES : ITEMS_PER_CRITERION) * Math.max(criteriaCount, 1) + ITEMS_BASE;
 
 /**
  * The fewest items a technique can have once it is used at all (K-03): a boundary comes as a pair, a partition has at least
@@ -230,6 +236,9 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
   }
 
   for (const [technique, minimum] of Object.entries(TECHNIQUE_MINIMUM_ITEMS) as Array<[CoverageItem["technique"], number]>) {
+    // Boundary pairs already hit the classes of an ordered variable, so a partition beside them (an unordered class such as
+    // an invalid type) may stand alone: its valid class is the main flow and the boundaries.
+    if (technique === "equivalence_partitioning" && boundary.length > 0) continue;
     const used = items.filter((item) => item.technique === technique);
     if (used.length > 0 && used.length < minimum) {
       checks.push({
@@ -244,7 +253,7 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
 
   const testable = context.criteria.filter((id) => !gapped.has(id)).length;
   const minimum = Math.max(1, testable);
-  const maximum = maxCoverageItems(context.criteria.length);
+  const maximum = maxCoverageItems(context.criteria.length, (context.signals ?? []).some((signal) => signal.kind === "decision"));
   if (items.length < minimum) {
     checks.push({
       code: "too_few_items",
@@ -256,7 +265,7 @@ export function validateCoverageItems(items: readonly CoverageItem[], context: I
   } else if (items.length > maximum) {
     checks.push({
       code: "too_many_items",
-      message: `There are ${items.length} coverage items; for ${context.criteria.length} criteria the limit is ${maximum}.`,
+      message: `There are ${items.length} coverage items; for ${context.criteria.length} criteria the ceiling is ${maximum}. It is a ceiling, not a target: cover each criterion with the one technique that fits.`,
       ids: [],
       repairable: false,
       fixedByCode: false,

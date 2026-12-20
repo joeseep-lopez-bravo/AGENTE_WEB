@@ -11,13 +11,16 @@ export class Tally {
   attempts = 0;
   /** Calls made only to fix a reply: the one repair of an invalid reply and each targeted repair (not the stages themselves). */
   repairs = 0;
+  /** HTTP calls ICA's security scan refused and the client repeated (`ResponseMeta.retries`). */
+  retries = 0;
   usage: ReturnType<typeof addUsage>;
   private readonly startedAt = performance.now();
 
   /** The calls of one stage: its first attempt is the stage itself, every further one is a repair of an invalid reply. */
-  add(meta: Pick<ResponseMeta, "attempts" | "usage">): void {
+  add(meta: Pick<ResponseMeta, "attempts" | "usage" | "retries">): void {
     this.attempts += meta.attempts;
     this.repairs += Math.max(0, meta.attempts - 1);
+    this.retries += meta.retries ?? 0;
     this.usage = addUsage(this.usage, meta.usage);
   }
 
@@ -45,6 +48,7 @@ export function buildMeta(env: StageEnv, model: string, extra: Partial<ResponseM
     model,
     attempts: Math.max(env.tally.attempts, 1),
     repairs: env.tally.repairs,
+    ...(env.tally.retries === 0 ? {} : { retries: env.tally.retries }),
     latencyMs: env.tally.latencyMs(),
     ...(env.tally.usage === undefined ? {} : { usage: env.tally.usage }),
     ...(env.route.modules.length === 0 ? {} : { knowledgeVersion: KNOWLEDGE_VERSION, knowledgeModules: env.route.modules.map((module) => module.id) }),
@@ -84,7 +88,7 @@ export async function targetedRepairCall<T>(options: {
       maxTokens: deps.maxTokens ?? DEFAULT_MAX_TOKENS,
       ...(deps.signal === undefined ? {} : { signal: deps.signal }),
     });
-    env.tally.add({ attempts: 1, ...(result.usage === undefined ? {} : { usage: result.usage }) });
+    env.tally.add({ attempts: 1, ...(result.usage === undefined ? {} : { usage: result.usage }), ...(result.retries === undefined ? {} : { retries: result.retries }) });
     if (result.finishReason === "length") {
       deps.onRejected?.({ errors: ["The targeted repair was cut off by the output token limit."], content: result.content, finishReason: result.finishReason });
       return { ok: false, reason: "the targeted repair reply was cut off by the output token limit" };

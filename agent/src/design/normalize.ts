@@ -55,6 +55,94 @@ export function canonicalizeItems(items: readonly CoverageItem[], criteria: read
 export const nextItemNumber = (items: readonly CoverageItem[]): number =>
   items.reduce((highest, item) => Math.max(highest, Number(item.id.slice(3))), 0) + 1;
 
+// ---------------------------------------------------------------------------------------------
+// The smallest sufficient set: redundant items the code removes itself
+// ---------------------------------------------------------------------------------------------
+
+export type PruneCode = "gap_criterion" | "partition_subsumed_by_boundary" | "lone_transition_restates_threshold";
+
+export interface PrunedItem {
+  readonly code: PruneCode;
+  readonly item: CoverageItem;
+}
+
+export interface PruneContext {
+  /** The criteria the analysis itself declared as coverage gaps. */
+  readonly gappedCriteria: ReadonlySet<string>;
+  /** True when the story's states are a lifecycle (a required state signal): then no transition item is removed. */
+  readonly keepTransitions: boolean;
+}
+
+const criteriaOf = (item: CoverageItem): string[] =>
+  item.sourceRefs.flatMap((ref) => (ref.kind === "acceptance_criterion" && ref.id !== undefined ? [ref.id] : []));
+
+const NUMBER = /\d+(?:[.,]\d+)?/g;
+const numbersOf = (item: CoverageItem): string[] => `${item.description} ${item.group ?? ""}`.match(NUMBER) ?? [];
+
+/**
+ * Removes what a professional would not write (ISTQB CTFL 4.0, 4.2): one rule is covered by the smallest set of items that
+ * is sufficient, and the pesticide paradox is not an excuse to test the same condition three ways. Deterministic and
+ * conservative: it only removes an item when the analysis itself already holds what makes it redundant.
+ * - `gap_criterion`: every criterion the item cites was declared a coverage gap by the same analysis (nothing to test).
+ * - `partition_subsumed_by_boundary`: a partition whose criteria have a boundary pair and that talks about the same value
+ *   (it shares a number with a boundary item) or, when neither names a number, about the same criteria. The boundary
+ *   values of an ordered variable already hit its classes. A partition of an unordered class (an invalid type) shares no
+ *   number with the boundaries and stays.
+ * - `lone_transition_restates_threshold`: a transition item that no other transition shares a criterion with, on criteria
+ *   that already have a boundary pair: it restates the threshold ("expires after 30 minutes") as a state change. Not done
+ *   when the story is a real lifecycle (`keepTransitions`).
+ * Main-flow items are never removed. Returns the items that stay (not renumbered) and what was removed.
+ */
+export function pruneRedundantItems(items: readonly CoverageItem[], context: PruneContext): { items: CoverageItem[]; pruned: PrunedItem[] } {
+  const pruned: PrunedItem[] = [];
+  const removable = (item: CoverageItem) => item.kind !== "main_flow";
+
+  const afterGaps = items.filter((item) => {
+    const criteria = criteriaOf(item);
+    const onlyGapped = removable(item) && criteria.length > 0 && criteria.length === item.sourceRefs.length && criteria.every((id) => context.gappedCriteria.has(id));
+    if (onlyGapped) pruned.push({ code: "gap_criterion", item });
+    return !onlyGapped;
+  });
+
+  // A boundary item is "paired" when another boundary item shares its group: the two sides of one limit.
+  const groupSize = new Map<string, number>();
+  for (const item of afterGaps) if (item.kind === "boundary" && item.group !== undefined) groupSize.set(item.group, (groupSize.get(item.group) ?? 0) + 1);
+  const paired = afterGaps.filter((item) => item.kind === "boundary" && item.group !== undefined && (groupSize.get(item.group) ?? 0) >= 2);
+
+  const subsumed = (partition: CoverageItem): boolean => {
+    const criteria = criteriaOf(partition);
+    const peers = paired.filter((boundary) => criteriaOf(boundary).some((id) => criteria.includes(id)));
+    if (criteria.length === 0 || peers.length === 0) return false;
+    const mine = numbersOf(partition);
+    const theirs = new Set(peers.flatMap(numbersOf));
+    if (mine.some((value) => theirs.has(value))) return true;
+    const peerCriteria = new Set(peers.flatMap(criteriaOf));
+    return mine.length === 0 && theirs.size === 0 && criteria.every((id) => peerCriteria.has(id));
+  };
+
+  const boundaryCriteria = new Set(paired.flatMap(criteriaOf));
+  const transitions = afterGaps.filter((item) => item.technique === "state_transition");
+  const restatesThreshold = (item: CoverageItem): boolean => {
+    const criteria = criteriaOf(item);
+    if (context.keepTransitions || criteria.length === 0 || !criteria.every((id) => boundaryCriteria.has(id))) return false;
+    return !transitions.some((other) => other !== item && criteriaOf(other).some((id) => criteria.includes(id)));
+  };
+
+  const kept = afterGaps.filter((item) => {
+    if (!removable(item)) return true;
+    if (item.kind === "partition" && subsumed(item)) {
+      pruned.push({ code: "partition_subsumed_by_boundary", item });
+      return false;
+    }
+    if (item.technique === "state_transition" && restatesThreshold(item)) {
+      pruned.push({ code: "lone_transition_restates_threshold", item });
+      return false;
+    }
+    return true;
+  });
+  return { items: kept, pruned };
+}
+
 /**
  * Brings the cases to the shape K-06 asks for: the orphans (no item, or an unknown one) are dropped, only the first case of
  * an item is kept, the cases follow the order of the items and take the ids TC-001, TC-002..., and each carries the

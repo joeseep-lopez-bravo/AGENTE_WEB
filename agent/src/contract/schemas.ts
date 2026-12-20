@@ -279,6 +279,11 @@ export const CoverageSummarySchema = z.strictObject({
   /** `partial` when a validator still failed after its one targeted repair: the response says which checks. */
   status: z.enum(["complete", "partial"]),
   failedChecks: z.array(text).optional(),
+  /**
+   * Items the analysis proposed and the program removed as redundant (v0.6.0, additive): one line each, `code: description`.
+   * Never silent: what is not here was kept.
+   */
+  pruned: z.array(text).optional(),
 });
 
 export const ERROR_CODES = [
@@ -300,6 +305,11 @@ export const ResponseMetaSchema = z.strictObject({
    * stages of the design are `attempts: 2` with `repairs: 0`. Absent on responses that do not count it.
    */
   repairs: z.number().int().min(0).optional(),
+  /**
+   * HTTP calls ICA's security scan refused and the client repeated once (v0.6.0, additive). They are not attempts and not
+   * repairs: nothing was generated, so they cost no tokens. Absent when there were none.
+   */
+  retries: z.number().int().min(1).optional(),
   /** Wall-clock time of the whole operation, repair attempts included. */
   latencyMs: z.number().int().nonnegative().optional(),
   usage: z

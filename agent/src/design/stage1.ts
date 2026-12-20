@@ -17,7 +17,7 @@ import { evaluateGate } from "../gate/index.js";
 import { renderKnowledge, routeKnowledge, storyText, techniqueSignals } from "../knowledge/router.js";
 import { dropNulls, extractJson } from "../review/output.js";
 import { Tally, buildMeta, targetedRepairCall, type StageEnv, type StageResult } from "./context.js";
-import { canonicalizeItems } from "./normalize.js";
+import { canonicalizeItems, pruneRedundantItems, type PrunedItem } from "./normalize.js";
 import { buildAnalysisMessages, buildTargetedRepair } from "./prompts.js";
 import { resolveTemperature, withSampling } from "./sampling.js";
 import { describeChecks, remainingChecks, repairableChecks, validateCoverageItems, type FailedCheck } from "./validators.js";
@@ -116,6 +116,8 @@ export interface Stage1Result {
   readonly failed: FailedCheck[];
   /** Reasons a targeted repair could not be used (the call failed or its reply was rejected). */
   readonly repairProblems: string[];
+  /** Items the model proposed that the program removed as redundant, with the reason. */
+  readonly pruned: PrunedItem[];
 }
 
 /** Stage 1 (K-05): the model proposes the coverage items, the validators check them, one targeted repair adds what is missing. */
@@ -140,12 +142,27 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
   if (!run.ok) return { ok: false, response: run.response };
   tally.add(run.value.meta);
 
-  let items = canonicalizeItems(run.value.output.coverageItems, criteria);
-  let gaps = mergeGaps(run.value.output.coverageGaps, []);
-  let assumptions = run.value.output.assumptions;
   // What the story's own words call for (K-07): the router's signals, read once; the validators require their items.
   const signals = techniqueSignals(storyText(request));
   const criterionSignals = new Map(request.acceptanceCriteria.map((criterion) => [criterion.id, techniqueSignals(criterion.text)] as const));
+  const keepTransitions = signals.some((signal) => signal.kind === "state");
+  /** Canonical order and ids, then the smallest sufficient set: what the code removes is kept in `pruned`, never silently. */
+  const pruned: PrunedItem[] = [];
+  const settle = (raw: readonly CoverageItem[], currentGaps: readonly CoverageGap[]): CoverageItem[] => {
+    // A gap on a criterion that states a concrete value is not trusted to mean "nothing to test": its items stay.
+    const gappedCriteria = new Set(
+      currentGaps.flatMap((gap) =>
+        gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && (criterionSignals.get(gap.sourceRef.id)?.length ?? 0) === 0 ? [gap.sourceRef.id] : [],
+      ),
+    );
+    const result = pruneRedundantItems(canonicalizeItems(raw, criteria), { gappedCriteria, keepTransitions });
+    pruned.push(...result.pruned);
+    return canonicalizeItems(result.items, criteria);
+  };
+
+  let gaps = mergeGaps(run.value.output.coverageGaps, []);
+  let items = settle(run.value.output.coverageItems, gaps);
+  let assumptions = run.value.output.assumptions;
   const validate = (current: readonly CoverageItem[], currentGaps: readonly CoverageGap[]) =>
     validateCoverageItems(current, { criteria, gaps: currentGaps.map((gap) => gap.sourceRef), signals, criterionSignals });
 
@@ -162,12 +179,13 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
     if ("cancelled" in outcome) return { ok: false, response: outcome.cancelled };
     if (outcome.ok) {
       // The items that exist stay; the new ones are appended, and the canonical order gives everything its final id.
-      items = canonicalizeItems([...items, ...outcome.value.coverageItems], criteria);
-      gaps = mergeGaps(gaps, outcome.value.coverageGaps);
+      const merged = [...items, ...outcome.value.coverageItems];
+      const mergedGaps = mergeGaps(gaps, outcome.value.coverageGaps);
       // A gap the analysis declared on a testable criterion is withdrawn once the criterion has its items.
       const withdrawn = new Set(toRepair.filter((check) => check.code === "criterion_declared_gap_but_testable").flatMap((check) => check.ids));
-      const citedNow = new Set(items.flatMap((item) => item.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : undefined))));
-      gaps = gaps.filter((gap) => !(gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && withdrawn.has(gap.sourceRef.id) && citedNow.has(gap.sourceRef.id)));
+      const citedNow = new Set(merged.flatMap((item) => item.sourceRefs.map((ref) => (ref.kind === "acceptance_criterion" ? ref.id : undefined))));
+      gaps = mergedGaps.filter((gap) => !(gap.sourceRef.kind === "acceptance_criterion" && gap.sourceRef.id !== undefined && withdrawn.has(gap.sourceRef.id) && citedNow.has(gap.sourceRef.id)));
+      items = settle(merged, gaps);
       // What the repair says is missing goes where the policy puts it: in the assumptions the new items rely on.
       const known = new Set(assumptions.map((assumption) => assumption.id));
       assumptions = [...assumptions, ...outcome.value.assumptions.filter((assumption) => !known.has(assumption.id))];
@@ -177,7 +195,7 @@ export async function runStage1(env: StageEnv): Promise<StageResult<Stage1Result
     }
   }
 
-  return { ok: true, value: { items, gaps, assumptions, failed: remainingChecks(checks), repairProblems } };
+  return { ok: true, value: { items, gaps, assumptions, failed: remainingChecks(checks), repairProblems, pruned } };
 }
 
 /**
@@ -212,7 +230,7 @@ export async function analyzeTestConditions(input: unknown, deps: OperationDeps)
   const result = await runStage1(env);
   if (!result.ok) return result.response;
 
-  const { items, gaps, assumptions, failed } = result.value;
+  const { items, gaps, assumptions, failed, pruned } = result.value;
   return {
     status: "completed",
     contractVersion: CONTRACT_VERSION,
@@ -227,6 +245,7 @@ export async function analyzeTestConditions(input: unknown, deps: OperationDeps)
         mainFlowCovered: items.some((item) => item.kind === "main_flow"),
         status: failed.length === 0 ? "complete" : "partial",
         ...(failed.length === 0 ? {} : { failedChecks: describeChecks(failed) }),
+        ...(pruned.length === 0 ? {} : { pruned: pruned.map(({ code, item }) => `${code}: ${item.description}`) }),
       },
     }),
   };

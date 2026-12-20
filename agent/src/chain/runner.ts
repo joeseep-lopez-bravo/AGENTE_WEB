@@ -108,6 +108,7 @@ export async function runWithRepair<T>(options: {
   const maxTokens = deps.maxTokens ?? DEFAULT_MAX_TOKENS;
   const startedAt = performance.now();
   let usage: Usage | undefined;
+  let retries = 0;
   let lastErrors: string[] = [];
 
   try {
@@ -123,6 +124,7 @@ export async function runWithRepair<T>(options: {
         ...(deps.signal === undefined ? {} : { signal: deps.signal }),
       });
       usage = addUsage(usage, result.usage);
+      retries += result.retries ?? 0;
 
       // A cut-off reply cannot be repaired by resending it: it would only repeat the same overflow.
       if (result.finishReason === "length") {
@@ -146,6 +148,7 @@ export async function runWithRepair<T>(options: {
         attempts: attempt + 1,
         latencyMs: Math.round(performance.now() - startedAt),
         ...(usage === undefined ? {} : { usage }),
+        ...(retries === 0 ? {} : { retries }),
       });
       if (parsed.ok) return parsed;
 
