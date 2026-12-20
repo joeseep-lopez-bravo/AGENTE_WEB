@@ -4,6 +4,7 @@ import {
   buildAutomaticClosureNote,
   buildProgressLine,
   buildTabAvailability,
+  effectiveTestCase,
   isClosureConfirmed,
   progressTarget,
   type CompletedState,
@@ -12,6 +13,7 @@ import {
 } from "../index";
 import type { DispatchReview } from "./ReviewActions";
 import { TestCasesView } from "./TestCasesView";
+import { TestDataPanel } from "./TestDataPanel";
 
 interface CasesTabProps {
   readonly state: CompletedState;
@@ -158,6 +160,9 @@ export function CasesTab({ state, onClose, onProvisional, onGoToView, onGoToDepe
             </p>
           </div>
         </div>
+      )}
+      {response.testCases.length === 0 ? null : (
+        <TestDataPanel cases={response.testCases.map((testCase) => effectiveTestCase(testCase, review))} />
       )}
       <TestCasesView
         testCases={response.testCases}

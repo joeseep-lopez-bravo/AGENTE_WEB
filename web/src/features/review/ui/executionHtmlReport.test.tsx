@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createModelChoice, createRunController, createSessionController, type EvidenceImageOutcome } from "../index";
+import { createModelChoice, createRunController, createSessionController, createTestDataStore, type EvidenceImageOutcome } from "../index";
 import { AnnounceContext, SessionApiContext, type SessionApi } from "./context";
 import { ExecutionTab } from "./ExecutionTab";
 import { captureDownloads } from "../../../test/downloads";
@@ -49,6 +49,7 @@ async function renderRun(options: { images?: Images; running?: boolean; source?:
     scenarioStore: null,
     simulated: false,
     runs: { controller, service },
+    testData: createTestDataStore(),
   };
   controller.openConfig();
   await flush();

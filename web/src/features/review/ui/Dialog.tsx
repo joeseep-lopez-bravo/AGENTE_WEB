@@ -12,6 +12,8 @@ interface DialogProps {
   readonly children?: ReactNode;
   readonly footer: ReactNode;
   readonly wide?: boolean;
+  /** Wider than `wide`: for dialogs that hold the test-data editor, whose name and value fields need room. */
+  readonly extraWide?: boolean;
 }
 
 const FOCUSABLE =
@@ -19,7 +21,7 @@ const FOCUSABLE =
 
 const openDialogs: symbol[] = [];
 
-export function Dialog({ title, description, testIdPrefix, onClose, children, footer, wide = false }: DialogProps) {
+export function Dialog({ title, description, testIdPrefix, onClose, children, footer, wide = false, extraWide = false }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export function Dialog({ title, description, testIdPrefix, onClose, children, fo
         aria-labelledby={titleId}
         aria-describedby={description === undefined ? undefined : descriptionId}
         tabIndex={-1}
-        className={wide ? "dialog dialog-wide" : "dialog"}
+        className={extraWide ? "dialog dialog-wide dialog-extra-wide" : wide ? "dialog dialog-wide" : "dialog"}
         data-test-id={`${testIdPrefix}-dialog`}
         onKeyDown={trapFocus}
         initial={{ opacity: 0, y: 14, scale: 0.98 }}

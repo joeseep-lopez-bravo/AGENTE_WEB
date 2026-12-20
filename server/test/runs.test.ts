@@ -281,7 +281,7 @@ describe("validation before anything is launched (AC-X3)", () => {
     ["a model the server does not offer", { model: "other-model" }, "no está disponible"],
     ["more than 20 cases", { cases: Array.from({ length: 21 }, (_, index) => testCase(`TC-${String(index + 1).padStart(3, "0")}`)) }, "cases"],
     ["test data with a bad name", { testData: [{ name: "User Name", value: "x" }] }, "testData.0.name"],
-    ["more than 10 test data entries", { testData: Array.from({ length: 11 }, (_, index) => ({ name: `n${index}`, value: "x" })) }, "testData"],
+    ["more than 30 test data entries", { testData: Array.from({ length: 31 }, (_, index) => ({ name: `n${index}`, value: "x" })) }, "testData"],
     ["a test data value above 200 characters", { testData: [{ name: "a", value: "x".repeat(201) }] }, "testData.0.value"],
     ["repeated test data names", { testData: [{ name: "a", value: "1" }, { name: "a", value: "2" }] }, "únicos"],
     ["a case that breaks the contract", { cases: [{ ...testCase("TC-001"), steps: [] }] }, "cases.0.steps"],
@@ -297,6 +297,16 @@ describe("validation before anything is launched (AC-X3)", () => {
     expect(body.error.message).toContain(expected);
     expect(h.world.launches).toHaveLength(0);
     expect(h.icaCalls).toHaveLength(0);
+  });
+
+  it("accepts exactly 30 test data entries end to end (X-96, AC-X62)", async () => {
+    const h = await harness();
+    const entries = Array.from({ length: 30 }, (_, index) => ({ name: `dato_${index}`, value: `valor ${index}` }));
+    const reply = await h.post(runBody({ testData: entries }));
+    expect(reply.statusCode).toBe(202);
+    const id = JSON.parse(reply.body).runId as string;
+    await h.settle(id);
+    expect(JSON.stringify((await h.get(id)).json)).not.toContain("valor 7");
   });
 
   it("names the allowed hosts and nothing else from the refused URL", async () => {
@@ -375,7 +385,7 @@ describe("GET /api/runs/config", () => {
       allowedHosts: ["www.saucedemo.com", "localhost:3000"],
       openMode: false,
       defaultHeaded: true,
-      limits: { maxCases: 20, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 10, tokenBudget: 400_000 },
+      limits: { maxCases: 20, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 30, tokenBudget: 400_000 },
     });
   });
 

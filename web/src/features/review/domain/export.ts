@@ -27,6 +27,12 @@ import {
 } from "./chainView";
 import { computeStoryClosure, isClosureConfirmed } from "./closure";
 import {
+  EXECUTION_TEST_DATA_FILE_NOTICE,
+  EXECUTION_TEST_DATA_HEADING,
+  validateExecutionTestData,
+  type ExecutionTestDataEntry,
+} from "./executionTestData";
+import {
   ASSESSMENT_LABEL,
   ASSUMPTION_STATE_LABEL,
   CATEGORY_LABEL,
@@ -82,6 +88,11 @@ export interface ExportInput {
   readonly round?: number;
   /** Improvement, verification, closure and cases of the session. Defaults to an empty chain. */
   readonly chain?: ChainState;
+  /**
+   * The execution test data, written in plain text in the file ONLY when the person asked for it in the export dialog
+   * (X-84, X-85). Absent or empty: the file is exactly what it was before this existed.
+   */
+  readonly executionTestData?: readonly ExecutionTestDataEntry[];
 }
 
 export interface ExportedModels {
@@ -223,6 +234,9 @@ export interface ExportDocument {
   /** With the approved-only scope, just the assumptions the exported cases rely on. Each carries its confirmation (W-36). */
   readonly assumptions: readonly ExportedAssumption[];
   readonly testCases: readonly ExportedTestCase[];
+  /** Only when the person asked for it (X-85): the execution test data, in plain text, and the warning that says so. */
+  readonly executionTestData?: readonly ExecutionTestDataEntry[];
+  readonly executionTestDataNotice?: string;
 }
 
 function reviewerOrNull(name: string): string | null {
@@ -329,6 +343,17 @@ export function stageModels(response: CompletedResponse, chain: ChainState): Exp
 }
 
 export function buildExportDocument(input: ExportInput): ExportDocument {
+  const document = buildBaseExportDocument(input);
+  const data = exportedTestData(input);
+  return data.length === 0 ? document : { ...document, executionTestData: data, executionTestDataNotice: EXECUTION_TEST_DATA_FILE_NOTICE };
+}
+
+/** The test data that goes in the file: only the valid entries, and none when there is nothing to write (X-84). */
+function exportedTestData(input: ExportInput): readonly ExecutionTestDataEntry[] {
+  return input.executionTestData === undefined ? [] : validateExecutionTestData(input.executionTestData).valid;
+}
+
+function buildBaseExportDocument(input: ExportInput): ExportDocument {
   const { request, response, review, scope } = input;
   const chain = input.chain ?? EMPTY_CHAIN;
   const withCases = hasCases(response, chain);
@@ -437,6 +462,15 @@ function escapeLine(line: string): string {
  */
 export function escapeMarkdown(text: string): string {
   return escapeLine(text.replace(/\s+/g, " ").trim());
+}
+
+/**
+ * Escapes a test-data VALUE with the same specials as the rest of the export. Unlike `escapeMarkdown` it keeps the spaces as
+ * they are (no trimming, no collapsing): a value that comes back from the file must be identical. A valid value has no line
+ * breaks or other control characters, so it can never start a new block.
+ */
+export function escapeMarkdownValue(value: string): string {
+  return escapeLine(value);
 }
 
 /** Escapes untrusted multi-line text as a blockquote, one escaped line per source line. */
@@ -781,6 +815,18 @@ export function buildMarkdownExport(input: ExportInput): string {
             ),
             "",
           ]),
+    );
+  }
+
+  const testData = exportedTestData(input);
+  if (testData.length > 0) {
+    lines.push(
+      `## ${EXECUTION_TEST_DATA_HEADING}`,
+      "",
+      `> ${escapeMarkdown(EXECUTION_TEST_DATA_FILE_NOTICE)}`,
+      "",
+      ...testData.map((entry) => `- ${escapeMarkdown(entry.name)}: ${escapeMarkdownValue(entry.value)}`),
+      "",
     );
   }
 

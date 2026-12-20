@@ -1,6 +1,7 @@
 import { SUPPORTED_CONTRACT_VERSIONS, TestCaseSchema, type TestCase } from "@contract";
 import { z } from "zod";
 import { parseMarkdownCases } from "./savedCasesMarkdown";
+import { validateExecutionTestData, type ExecutionTestDataValidation } from "./executionTestData";
 
 /**
  * "Ejecutar casos guardados" (qa-agent-web-execution X-33 to X-35, X-58 to X-61). Pure: reads the file the person
@@ -79,6 +80,11 @@ export interface SavedCasesLoad {
   readonly withoutStatus: number;
   /** Blocks of a Markdown file that could not be read and were skipped (X-60). */
   readonly unreadable: number;
+  /**
+   * The execution test data the file carried (X-86): the valid entries and how many were skipped and why. It has the
+   * values: the caller puts them in the session memory and shows only the names.
+   */
+  readonly executionTestData: ExecutionTestDataValidation;
 }
 
 export type SavedCasesResult =
@@ -149,8 +155,16 @@ function parseSavedMarkdown(text: string): SavedCasesResult {
       ignored: parsed.ignored,
       withoutStatus: parsed.entries.filter((entry) => entry.decision === "none").length,
       unreadable: parsed.unreadable,
+      executionTestData: withOverflow(validateExecutionTestData(parsed.testData), parsed.testDataOverflow),
     },
   };
+}
+
+/** Lines of the Markdown section past its limit count as skipped entries ("de más"). */
+function withOverflow(validation: ExecutionTestDataValidation, overflow: number): ExecutionTestDataValidation {
+  return overflow === 0
+    ? validation
+    : { ...validation, skipped: validation.skipped + overflow, reasons: { ...validation.reasons, too_many: validation.reasons.too_many + overflow } };
 }
 
 function parseSavedJson(text: string): SavedCasesResult {
@@ -199,6 +213,8 @@ function parseSavedJson(text: string): SavedCasesResult {
       ignored: testCases.length - approved.length,
       withoutStatus: 0,
       unreadable: 0,
+      // Additive field (X-87): a file without it, or one made by a version that does not know it, loads as before.
+      executionTestData: validateExecutionTestData((json as { executionTestData?: unknown }).executionTestData),
     },
   };
 }

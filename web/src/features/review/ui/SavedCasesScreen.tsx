@@ -3,7 +3,9 @@ import { ArrowLeft, ClipboardCheck, Cpu, FileText, Play } from "lucide-react";
 import {
   EXECUTION_TAB_LABEL,
   SAVED_EDIT_HINT,
+  describeLoadedTestData,
   describeSavedCounts,
+  describeSkippedTestData,
   describeUnreadable,
   describeWithoutStatus,
   effectiveSavedCases,
@@ -21,6 +23,7 @@ import { FocusHeading } from "./FocusHeading";
 import { ModelSelect } from "./ModelSelect";
 import { RunDialog } from "./RunDialog";
 import { SavedCaseRow } from "./SavedCaseRow";
+import { TestDataPanel } from "./TestDataPanel";
 
 interface SavedCasesScreenProps {
   readonly load: SavedCasesLoad;
@@ -110,7 +113,19 @@ export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
             <strong>No se pudo leer:</strong> {describeUnreadable(load.unreadable)}
           </li>
         ) : null}
+        {load.executionTestData.valid.length > 0 ? (
+          <li className="telemetry-card" data-test-id="saved-test-data">
+            {describeLoadedTestData(load.executionTestData.valid)}
+          </li>
+        ) : null}
+        {load.executionTestData.skipped > 0 ? (
+          <li className="telemetry-card" data-test-id="saved-test-data-skipped">
+            <strong>Datos omitidos:</strong> {describeSkippedTestData(load.executionTestData)}
+          </li>
+        ) : null}
       </ul>
+
+      <TestDataPanel cases={effectiveCases} />
 
       <div className="panel">
         <p id="saved-edit-hint" className="hint" data-test-id="saved-edit-hint">

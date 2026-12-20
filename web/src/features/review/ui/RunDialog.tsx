@@ -4,7 +4,6 @@ import {
   AGENT_DECIDES_NOTE,
   APPROVED_ONLY_NOTE,
   BROWSER_LOCATION_NOTICE,
-  MAX_TEST_DATA_VALUE_LENGTH,
   OPEN_MODE_EXTRAS_HINT,
   OPEN_MODE_HINT,
   RESPONSIBLE_USE_NOTICE,
@@ -15,11 +14,11 @@ import {
   validateRunForm,
   type RunFormErrors,
   type RunSource,
-  type TestDataRow,
 } from "../index";
 import { useRunState, useSessionApi } from "./context";
 import { Dialog } from "./Dialog";
 import { testId } from "./ids";
+import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
 
 interface RunDialogProps {
   /** Only approved cases (X-31): the caller filters. Every one starts selected, up to the limit of a run. */
@@ -40,19 +39,13 @@ function suggestedUrl(entry: string): string {
   return `${host === "localhost" || host === "127.0.0.1" ? "http" : "https"}://${entry}/`;
 }
 
-let rowCounter = 0;
-const newRow = (): TestDataRow => {
-  rowCounter += 1;
-  return { key: `row-${rowCounter}`, name: "", value: "" };
-};
-
 /**
  * "Ejecutar en la web" (X-21): the address, the cases, the test data and whether the browser is visible.
- * The test data values live only in this component's state and in the single start request: they are blanked the
- * moment the request is sent and the dialog never reads them again (X-27).
+ * The test data start from the session list and are written back to it as they are typed (X-82, X-83); the values go out
+ * only in the single start request (X-27).
  */
 export function RunDialog({ cases, dataAuthorization, provisional, source = "review", editedCaseIds = [] }: RunDialogProps) {
-  const { runs } = useSessionApi();
+  const { runs, testData } = useSessionApi();
   const runState = useRunState();
   const controller = runs?.controller;
   const baseId = useId();
@@ -68,10 +61,9 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(cases.slice(0, DEFAULT_RUN_LIMITS.maxCases).map((testCase) => testCase.id)),
   );
-  const [rows, setRows] = useState<readonly TestDataRow[]>([]);
+  const { rows, setRows, clear: clearTestData } = useTestDataRows(testData);
   const [headed, setHeaded] = useState(true);
   const [errors, setErrors] = useState<RunFormErrors | null>(null);
-  const [valuesCleared, setValuesCleared] = useState(false);
 
   // In list mode the first allowed site is the suggestion, unless the person already typed something. In open
   // mode there is nothing to suggest: the person types any site.
@@ -106,9 +98,6 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
       return next;
     });
 
-  const updateRow = (key: string, change: Partial<Pick<TestDataRow, "name" | "value">>) =>
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
-
   const submit = () => {
     if (controller === undefined || starting) {
       return;
@@ -134,11 +123,7 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
       source,
       editedCaseIds.filter((id) => selected.has(id)),
     );
-    // The request is on its way: the values are erased from the form. Names stay, so a refusal can be fixed quickly.
-    if (rows.some((row) => row.value !== "")) {
-      setRows((current) => current.map((row) => ({ ...row, value: "" })));
-      setValuesCleared(true);
-    }
+    // What was typed stays (X-82, X-83): it lives in the session memory, and the values went out only in this request.
   };
 
   const urlId = `${baseId}-url`;
@@ -151,7 +136,7 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
       title="Ejecutar en la web"
       description="El agente observa cada página, decide un paso a la vez y lo ejecuta en un navegador real, sin que usted escriba el guion. Cada resultado es una propuesta pendiente de revisión humana."
       testIdPrefix="run"
-      wide
+      extraWide
       onClose={() => (starting ? undefined : controller?.closeConfig())}
       footer={
         <>
@@ -260,85 +245,23 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
           )}
         </fieldset>
 
-        <fieldset className="criteria">
-          <legend>Datos de prueba (opcional)</legend>
-          <p className="hint" data-test-id="run-test-data-hint">
-            Los casos usan cada dato por su nombre entre llaves, por ejemplo <code>{"{{usuario}}"}</code>. Los valores se ven
-            tal como los escribe y se usan una sola vez para llenar formularios en el navegador: no se guardan, no van al
-            modelo y no aparecen en la exportación.
-          </p>
-          {rows.map((row, index) => {
-            const rowErrors = errors?.rows[row.key];
-            const nameId = `${baseId}-${row.key}-name`;
-            const valueId = `${baseId}-${row.key}-value`;
-            return (
-              <div className="criterion-row run-data-row" key={row.key} data-test-id={testId("run-data", index + 1)}>
-                <div className="field">
-                  <label htmlFor={nameId}>Nombre del dato {index + 1}</label>
-                  <input
-                    id={nameId}
-                    type="text"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={row.name}
-                    data-test-id={testId("run-data", index + 1, "name")}
-                    {...(rowErrors?.name === undefined ? {} : { "aria-invalid": true as const, "aria-describedby": `${nameId}-error` })}
-                    onChange={(event) => updateRow(row.key, { name: event.currentTarget.value })}
-                  />
-                  {rowErrors?.name === undefined ? null : (
-                    <p id={`${nameId}-error`} className="field-error" data-test-id={testId("run-data", index + 1, "name-error")}>
-                      Error: {rowErrors.name}
-                    </p>
-                  )}
-                </div>
-                <div className="field">
-                  <label htmlFor={valueId}>Valor del dato {index + 1}</label>
-                  <input
-                    id={valueId}
-                    type="text"
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    maxLength={MAX_TEST_DATA_VALUE_LENGTH + 50}
-                    value={row.value}
-                    data-test-id={testId("run-data", index + 1, "value")}
-                    {...(rowErrors?.value === undefined ? {} : { "aria-invalid": true as const, "aria-describedby": `${valueId}-error` })}
-                    onChange={(event) => updateRow(row.key, { value: event.currentTarget.value })}
-                  />
-                  {rowErrors?.value === undefined ? null : (
-                    <p id={`${valueId}-error`} className="field-error" data-test-id={testId("run-data", index + 1, "value-error")}>
-                      Error: {rowErrors.value}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="button button-small button-secondary"
-                  data-test-id={testId("run-data", index + 1, "remove")}
-                  onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
-                >
-                  Quitar dato {index + 1}
-                </button>
-              </div>
-            );
-          })}
-          <div className="button-row">
-            <button
-              type="button"
-              className="button button-small button-secondary"
-              aria-disabled={rows.length >= limits.maxTestData}
-              data-test-id="run-data-add"
-              onClick={() => (rows.length >= limits.maxTestData ? undefined : setRows((current) => [...current, newRow()]))}
-            >
-              Agregar dato
-            </button>
-          </div>
-          {rows.length >= limits.maxTestData ? (
-            <p className="hint" role="status" data-test-id="run-data-limit">
-              Se admiten como máximo {limits.maxTestData} datos de prueba.
-            </p>
-          ) : null}
-        </fieldset>
+        <TestDataEditor
+          idPrefix="run-data"
+          hintTestId="run-test-data-hint"
+          hint={
+            <>
+              Los casos usan cada dato por su nombre entre llaves, por ejemplo <code>{"{{usuario}}"}</code>. Los valores se ven tal
+              como los escribe, se envían una sola vez al servidor al ejecutar y se recuerdan solo en la memoria de esta sesión (se
+              borran con «Nueva revisión» o con «Borrar datos»). Nunca van al modelo ni a los informes de la ejecución; solo salen
+              de aquí si usted los incluye al exportar los casos.
+            </>
+          }
+          rows={rows}
+          onRowsChange={setRows}
+          onClear={clearTestData}
+          errors={errors?.rows}
+          maxRows={limits.maxTestData}
+        />
 
         <label className="checkbox">
           <input
@@ -356,7 +279,6 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
         {runState.startError === null ? null : (
           <div className="notice notice-error" role="alert" data-test-id="run-start-error">
             <p>{runState.startError}</p>
-            {valuesCleared ? <p>Por seguridad, los valores de los datos de prueba se borraron al enviar: vuelva a escribirlos.</p> : null}
           </div>
         )}
       </div>

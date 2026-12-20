@@ -4,6 +4,7 @@ import {
   createModelChoice,
   createRunController,
   createSessionController,
+  createTestDataStore,
   systemClock,
   DEFAULT_FIXTURE_DELAY_MS,
   type Clock,
@@ -90,6 +91,7 @@ export function App({
         effectiveRunService === undefined
           ? null
           : { service: effectiveRunService, controller: createRunController({ service: effectiveRunService, clock, modelChoice }) },
+      testData: createTestDataStore(),
     };
     return { api: sessionApi, catalogService: modelCatalog ?? fixtures?.modelCatalog ?? NO_MODEL_CATALOG };
   });

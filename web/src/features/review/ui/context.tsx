@@ -10,6 +10,7 @@ import {
   type ScenarioStore,
   type SessionController,
   type SessionState,
+  type TestDataStore,
 } from "../index";
 
 export interface SessionApi {
@@ -23,6 +24,8 @@ export interface SessionApi {
   readonly simulated: boolean;
   /** The web execution of cases, or `null` when no run service is wired: then the action is not offered. */
   readonly runs: RunApi | null;
+  /** The execution test data of the session: memory only, cleared by "Nueva revisión" and by "Borrar datos" (X-82). */
+  readonly testData: TestDataStore;
 }
 
 export interface RunApi {
@@ -59,6 +62,12 @@ export function useRunState(): RunState {
 
 export function useAnnounce(): (message: string) => void {
   return useContext(AnnounceContext);
+}
+
+/** The session's test data, re-rendering when it changes. */
+export function useTestData(): { readonly entries: ReturnType<TestDataStore["getState"]>; readonly store: TestDataStore } {
+  const { testData } = useSessionApi();
+  return { entries: useSyncExternalStore(testData.subscribe, testData.getState), store: testData };
 }
 
 /** The model catalog and the chosen model, re-rendering when either changes. */

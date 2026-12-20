@@ -1,7 +1,7 @@
 import { DataAuthorizationSchema, MAX_CASES_PER_RUN, TestCaseSchema, type DataAuthorization, type TestCase } from "@hackaton/qa-agent";
 import { z } from "zod";
 
-export const MAX_TEST_DATA_ENTRIES = 10;
+export const MAX_TEST_DATA_ENTRIES = 30;
 export const MAX_TEST_DATA_VALUE_LENGTH = 200;
 export const TEST_DATA_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 

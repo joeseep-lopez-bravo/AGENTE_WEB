@@ -36,7 +36,7 @@ function useUnloadGuard(active: boolean) {
 }
 
 export function AppShell() {
-  const { controller, simulated, runs } = useSessionApi();
+  const { controller, simulated, runs, testData } = useSessionApi();
   const state = useSessionState();
   const runState = useRunState();
   const [message, setMessage] = useState("");
@@ -210,6 +210,8 @@ export function AppShell() {
               setConfirmingNew(false);
               controller.newReview();
               runs?.controller.reset();
+              // The test data of the session go with the rest (X-82).
+              testData.clear();
               setSaved(null);
               setMessage("Nueva revisión iniciada. El formulario está vacío.");
             }}

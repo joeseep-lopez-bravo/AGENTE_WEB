@@ -1,5 +1,8 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
+  EXECUTION_TEST_DATA_CHECKBOX_LABEL,
+  EXECUTION_TEST_DATA_EXPORT_WARNING,
+  MAX_TEST_DATA_ROWS,
   buildJsonExport,
   buildMarkdownExport,
   buildStatement,
@@ -7,12 +10,16 @@ import {
   exportFileName,
   hasCases,
   reviewProgress,
+  validateTestDataRows,
   type CompletedState,
+  type ExecutionTestDataEntry,
   type ExportScope,
+  type RowErrors,
 } from "../index";
 import { useSessionApi } from "./context";
 import { Dialog } from "./Dialog";
 import { downloadTextFile } from "./download";
+import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
 
 interface ExportDialogProps {
   readonly state: CompletedState;
@@ -23,9 +30,15 @@ interface ExportDialogProps {
 
 /** Export as Markdown or JSON, from the result header (W-20, W-21). Exporting marks the work as exported. */
 export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClose }: ExportDialogProps) {
-  const { controller, clock } = useSessionApi();
+  const { controller, clock, testData } = useSessionApi();
   const nameId = useId();
   const scopeHintId = useId();
+  const dataHintId = useId();
+  // The test data are never in the file unless the person asks for it, and the box is off again every time the dialog opens (X-84).
+  const [includeData, setIncludeData] = useState(false);
+  const { rows, setRows, clear: clearTestData } = useTestDataRows(testData);
+  const [dataErrors, setDataErrors] = useState<Readonly<Record<string, RowErrors>> | undefined>(undefined);
+  const dataRef = useRef<HTMLDivElement>(null);
   const withCases = hasCases(state.response, state.chain);
   const approvedCases = countDecisions(state.review, "testCase").approved;
   // With approved cases the export is the file that is loaded later to run them (X-32): that scope is the default.
@@ -39,6 +52,17 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
 
   const run = (format: "md" | "json") => {
     const scope: ExportScope = withCases && approvedOnly ? "approved_test_cases" : "full";
+    let executionTestData: readonly ExecutionTestDataEntry[] | undefined;
+    if (includeData) {
+      const checked = validateTestDataRows(rows);
+      if (Object.keys(checked.rowErrors).length > 0) {
+        setDataErrors(checked.rowErrors);
+        window.setTimeout(() => dataRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0);
+        return;
+      }
+      setDataErrors(undefined);
+      executionTestData = checked.entries;
+    }
     const exportedAt = new Date(clock.now());
     const input = {
       request: state.request,
@@ -49,6 +73,7 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
       scope,
       round: state.round,
       chain: state.chain,
+      ...(executionTestData === undefined ? {} : { executionTestData }),
     };
     const content = format === "md" ? buildMarkdownExport(input) : buildJsonExport(input);
     const fileName = exportFileName(format, scope, exportedAt);
@@ -62,6 +87,7 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
     <Dialog
       title="Exportar la revisión"
       testIdPrefix="export"
+      extraWide
       onClose={onClose}
       footer={
         <>
@@ -119,6 +145,36 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
           </p>
         </div>
       ) : null}
+      <div className="field" data-test-id="export-data-section" ref={dataRef}>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={includeData}
+            aria-describedby={dataHintId}
+            data-test-id="export-include-data"
+            onChange={(event) => setIncludeData(event.currentTarget.checked)}
+          />
+          {EXECUTION_TEST_DATA_CHECKBOX_LABEL}
+        </label>
+        <p id={dataHintId} className="notice notice-warning" role="note" data-test-id="export-data-warning">
+          {EXECUTION_TEST_DATA_EXPORT_WARNING}
+        </p>
+        {includeData ? (
+          <TestDataEditor
+            idPrefix="export-data"
+            hintTestId="export-data-hint"
+            hint="Estos datos se escribirán en el archivo exportado, con su valor, y son los mismos que pide el diálogo de ejecución."
+            rows={rows}
+            onRowsChange={(next) => {
+              setDataErrors(undefined);
+              setRows(next);
+            }}
+            onClear={clearTestData}
+            errors={dataErrors}
+            maxRows={MAX_TEST_DATA_ROWS}
+          />
+        ) : null}
+      </div>
       <p role="status" className="muted" data-test-id="export-status">
         {lastExport}
       </p>
