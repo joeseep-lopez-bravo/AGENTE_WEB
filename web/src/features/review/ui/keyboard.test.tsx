@@ -43,13 +43,13 @@ describe("keyboard-only flow (AC-W12, W-25)", () => {
     await harness.advance(3000);
     expect(screen.getByTestId("screen-result")).toBeInTheDocument();
 
-    // Problems: expand a row and approve a finding with Space.
+    // Problems: expand a row and discard another problem with Space (a problem is rejected, never approved: CH-50).
     await tabTo(user, "finding-f-001-toggle");
     await user.keyboard("{Enter}");
     expect(screen.getByTestId("finding-f-001-toggle")).toHaveAttribute("aria-expanded", "true");
-    await tabTo(user, "finding-f-001-approve");
+    await tabTo(user, "finding-f-003-reject");
     await user.keyboard(" ");
-    expect(screen.getByTestId("finding-f-001-status")).toHaveTextContent("Aprobado");
+    expect(screen.queryByTestId("finding-f-003")).not.toBeInTheDocument();
     expect(screen.getByTestId("review-progress")).toHaveTextContent("1 de 5 revisados");
 
     // Questions: arrow to the tab, answer a question by typing.
@@ -102,6 +102,7 @@ describe("keyboard-only flow (AC-W12, W-25)", () => {
     const markdown = await blobs[0]!.text();
     expect(markdown).toContain("Revisora");
     expect(markdown).toContain("Aprobado");
+    expect(markdown).toContain("Descartado");
     expect(markdown).toContain("No hay monto mínimo.");
     expect(screen.getByTestId("export-status")).toHaveTextContent(".md");
 

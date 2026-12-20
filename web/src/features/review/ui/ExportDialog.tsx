@@ -104,7 +104,7 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
       }
     >
       <p className="notice" role="note" data-test-id="export-statement">
-        {buildStatement(reviewerName, reviewProgress(state.review))}
+        {buildStatement(reviewerName, reviewProgress(state.review, state.response))}
       </p>
       <p className="hint">
         El archivo se genera en este navegador y no se envía a ningún servidor. Puede contener el texto de la historia: trátelo

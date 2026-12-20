@@ -158,7 +158,10 @@ describe("running the chain (CH-12, AC-C6)", () => {
     expect(text("processing-status")).toContain("Paso 1 de 2: redactando la historia mejorada");
     expect(text("expected-wait")).toBe("Se espera entre 45 y 90 segundos para este paso.");
     expect(screen.getByTestId("cancel-review")).toBeInTheDocument();
-    expect(screen.getByTestId("live-region")).toHaveTextContent("Paso 1 de 2: redactando la historia mejorada.");
+    // The screen mounts after the previous one finished leaving; its announcement follows on the next frame.
+    await waitFor(() =>
+      expect(screen.getByTestId("live-region")).toHaveTextContent("Paso 1 de 2: redactando la historia mejorada."),
+    );
 
     await harness.advance(TEST_DELAY_MS);
     expect(text("processing-status")).toContain("Paso 2 de 2: verificando la propuesta");
@@ -473,6 +476,11 @@ describe("closing the story and generating cases (CH-27, CH-29, AC-C10, AC-C12)"
     const harness = renderApp();
     await runToResult(harness);
     const { user } = harness;
+    // F-003..F-005 are discarded first: doing it after the improvement would make the proposal out of date (CH-53).
+    await openTab(user, "problems");
+    for (const id of ["f-003", "f-004", "f-005"]) {
+      await user.click(screen.getByTestId(`finding-${id}-reject`));
+    }
     await openTab(user, "questions");
     await user.click(screen.getByTestId("assumption-a-001-confirm"));
     await user.click(screen.getByTestId("question-q-005-not-applicable"));
@@ -481,20 +489,14 @@ describe("closing the story and generating cases (CH-27, CH-29, AC-C10, AC-C12)"
       "q-002": "Se suma el cupón.",
       "q-003": "Ninguna.",
       "q-004": "El subtotal.",
-      "q-f-003": "Se corrige el criterio.",
-      "q-f-004": "Se define la regla.",
-      "q-f-005": "Se aclara el texto.",
     });
-    await openTab(user, "problems");
-    for (const id of ["f-003", "f-004", "f-005"]) {
-      await user.click(screen.getByTestId(`finding-${id}-reject`));
-    }
     await openTab(user, "test-cases");
     await user.click(screen.getByTestId("close-story"));
 
     const dialog = screen.getByTestId("close-story-dialog");
     expect(dialog).toHaveTextContent("la historia mejorada");
-    expect(screen.getByTestId("close-story-summary")).toHaveTextContent("7 preguntas respondidas");
+    // The discarded questions of the three problems are not part of the answers used (CH-53): four, not seven.
+    expect(screen.getByTestId("close-story-summary")).toHaveTextContent("4 preguntas respondidas");
     expect(screen.getByTestId("close-story-limitations")).toHaveTextContent("Limitaciones aceptadas");
     expect(screen.getByTestId("close-story-limitations")).toHaveTextContent("Q-005");
 
@@ -649,7 +651,9 @@ describe("export of the chain (CH-18)", () => {
     };
     expect(json.header.casesStatus).toBe("provisional");
     expect(json.header.reviewedByHuman).toBe(false);
-    expect(json.header.statement).toContain("sin revisión humana todavía");
+    // CH-54: the one problem whose question was answered counts as reviewed; nothing else was decided.
+    expect(json.header.statement).toContain("Revisión parcial");
+    expect(json.header.statement).toContain("1 de 22 elementos tienen decisión");
     expect(json.improvedStory).toMatchObject({ status: "proposed", reviewedByHuman: false });
     expect(json.improvedStory.changes.length).toBeGreaterThan(0);
     // The seven unanswered questions (three of them problems without a question) and the assumption nobody confirmed.

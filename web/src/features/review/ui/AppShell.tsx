@@ -96,6 +96,9 @@ export function AppShell() {
   }
 
   const screenKey = state.phase === "input" && saved !== null ? "saved" : state.phase;
+  // A new run is a new screen even when the answer arrives before the previous one finished leaving: the result of a
+  // round must mount again (heading focus, landing tab) and never reuse the instance of the round before.
+  const stageKey = `${screenKey}-${state.runId}`;
   const stepIndex = state.phase === "input" ? 0 : state.phase === "processing" ? 1 : 2;
 
   return (
@@ -169,7 +172,7 @@ export function AppShell() {
 
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={screenKey}
+              key={stageKey}
               className="screen-stage"
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}

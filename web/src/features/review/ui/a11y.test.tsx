@@ -159,7 +159,7 @@ describe("accessibility of the dialogs (W-25)", () => {
     await runToResult(harness);
     await harness.user.click(screen.getByTestId("findings-select-mode"));
     await harness.user.click(screen.getByTestId("finding-f-001-select"));
-    await harness.user.click(screen.getByTestId("findings-bulk-approve"));
+    await harness.user.click(screen.getByTestId("findings-bulk-reject"));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(await axe(document.body, AXE_OPTIONS)).toHaveNoViolations();
   });
@@ -176,7 +176,8 @@ describe("accessibility of the dialogs (W-25)", () => {
   it("the review-again preview, with the decisions warning, has no detectable violations", async () => {
     const harness = renderApp();
     await runToResult(harness);
-    await harness.user.click(screen.getByTestId("finding-f-001-approve"));
+    // A problem is discarded, not approved (CH-50). F-003 has no answer to give, so F-001's question stays available.
+    await harness.user.click(screen.getByTestId("finding-f-003-reject"));
     await openTab(harness.user, "questions");
     await answerQuestion(harness.user, "question-q-001", "Una respuesta.");
     await harness.user.click(screen.getByTestId("questions-apply"));
@@ -240,7 +241,7 @@ describe("stable data-test-id on every interactive element (W-27)", () => {
     const result = renderApp();
     await runToResult(result);
     const { user } = result;
-    await user.click(screen.getByTestId("finding-f-001-approve"));
+    await user.click(screen.getByTestId("finding-f-003-reject"));
     await openTab(user, "questions");
     await answerQuestion(user, "question-q-001", "Una respuesta.");
     await user.click(screen.getByTestId("questions-apply"));

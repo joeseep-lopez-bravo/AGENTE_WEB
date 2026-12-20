@@ -19,6 +19,7 @@ import {
   countQuestions,
   coverageRequest,
   formatImprovedStory,
+  getFindingReview,
   getTestCaseReview,
   hasCaseReviewWork,
   hasCases,
@@ -39,7 +40,7 @@ import {
   type RoundComparison,
   type RunState,
 } from "../index";
-import { describeReviewAction } from "./announcements";
+import { describeDiscardedProblems, describeReviewAction } from "./announcements";
 import { ClipboardFallbackDialog } from "./ClipboardFallbackDialog";
 import { ClosureDialog } from "./ClosureDialog";
 import { copyToClipboard } from "./clipboard";
@@ -136,6 +137,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const [reviewRefusal, setReviewRefusal] = useState<string | null>(null);
+  const [discardNotice, setDiscardNotice] = useState<{ readonly ids: readonly string[]; readonly message: string } | null>(null);
 
   const withCases = hasCases(response, chain);
   // The chain applies to an analysis, or to a result whose cases were generated from one.
@@ -150,6 +152,13 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
     [previousCounts, counts, withCases],
   );
   const pendingQuestions = countQuestions(review).pending;
+  // Discarded problems and questions leave the counters and the badges (CH-52); round comparison keeps the raw counts.
+  const discardedQuestions = countQuestions(review).discarded;
+  const discardedProblems = response.findings.filter((finding) => getFindingReview(review, finding.id).decision === "rejected").length;
+  const shownCounts = useMemo(
+    () => ({ ...counts, problems: counts.problems - discardedProblems, questions: counts.questions - discardedQuestions }),
+    [counts, discardedProblems, discardedQuestions],
+  );
   const availability = buildTabAvailability(response, review, chain);
   const progress = chained
     ? { line: buildProgressLine(response, review, chain), target: progressTarget(response, review, chain) }
@@ -189,17 +198,35 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
   const onReview = useCallback(
     (action: ReviewAction) => {
       controller.dispatch({ type: "review", action });
-      const message = describeReviewAction(action, controller.getState());
+      const after = controller.getState();
+      const message = describeReviewAction(action, after);
       if (message !== null) {
         announce(message);
+      }
+      // A discard offers its undo for a few seconds (CH-52); any other decision on a problem closes the offer.
+      if ((action.type === "set_decision" || action.type === "bulk_decision") && action.kind === "finding") {
+        const ids = action.type === "set_decision" ? [action.id] : action.ids;
+        setDiscardNotice(
+          action.decision === "rejected" && ids.length > 0 && after.phase === "completed"
+            ? { ids, message: describeDiscardedProblems(ids, after.response) }
+            : null,
+        );
       }
     },
     [announce, controller],
   );
 
+  const undoDiscard = useCallback(() => {
+    if (discardNotice !== null) {
+      onReview({ type: "bulk_decision", kind: "finding", ids: discardNotice.ids, decision: "pending" });
+    }
+  }, [discardNotice, onReview]);
+  const dismissDiscard = useCallback(() => setDiscardNotice(null), []);
+
   const changeTab = (next: TabId) => {
     if (next !== tab) {
       announce(`Vista ${viewLabel(next)}.`);
+      setDiscardNotice(null);
       setTab(next);
     }
   };
@@ -212,11 +239,13 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
 
   const goToQuestion = useCallback(
     (id: string) => {
+      const findingId = questionItems.find((item) => item.id === id)?.findingId ?? null;
+      setDiscardNotice(null);
       setTab("questions");
       setFocusQuestion((current) => ({ id, token: (current?.token ?? 0) + 1 }));
-      announce(`Vista ${RESULT_VIEW_LABEL.questions}. Pregunta ${id}.`);
+      announce(`Vista ${RESULT_VIEW_LABEL.questions}. Pregunta ${id}${findingId === null ? "" : ` del problema ${findingId}`}.`);
     },
-    [announce],
+    [announce, questionItems],
   );
 
   const goToDependency = useCallback(
@@ -305,7 +334,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
     {
       id: "problems",
       label: RESULT_VIEW_LABEL.problems,
-      count: String(counts.problems),
+      count: String(shownCounts.problems),
       panel: (
         <FindingsView
           findings={response.findings}
@@ -314,13 +343,14 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
           questionItems={questionItems}
           onReview={onReview}
           onGoToQuestion={goToQuestion}
+          discardNotice={discardNotice === null ? null : { message: discardNotice.message, onUndo: undoDiscard, onDismiss: dismissDiscard }}
         />
       ),
     },
     {
       id: "questions",
       label: RESULT_VIEW_LABEL.questions,
-      count: String(counts.questions),
+      count: String(shownCounts.questions),
       panel: (
         <QuestionsView
           state={state}
@@ -438,7 +468,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
     <section aria-labelledby="result-heading" data-test-id="screen-result">
       <ResultHeader
         state={state}
-        counts={counts}
+        counts={shownCounts}
         comparison={comparison}
         pendingQuestions={pendingQuestions}
         withCases={withCases}

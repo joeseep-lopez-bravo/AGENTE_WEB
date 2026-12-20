@@ -2,7 +2,7 @@ import { memo, useCallback, useId, useMemo, useState } from "react";
 import type { Finding, ReviewRequest } from "@contract";
 import {
   CATEGORY_LABEL,
-  DECISION_LABEL,
+  FINDING_DECISION_LABEL,
   NO_FINDING_FILTER,
   QUESTION_STATUS_LABEL,
   SEVERITY_LABEL,
@@ -26,12 +26,13 @@ import {
   BulkToolbar,
   CommentBox,
   CommentIndicator,
-  DecisionActions,
   DecisionChip,
+  FindingActions,
   RowCheckbox,
   SelectModeToggle,
   type DispatchReview,
 } from "./ReviewActions";
+import { DiscardNotice, DiscardedSection, type DiscardedEntry } from "./DiscardedSection";
 import { RowShell } from "./RowShell";
 import { QuoteExcerpt, SubmittedText } from "./SourceText";
 import { testId } from "./ids";
@@ -89,7 +90,7 @@ const FindingRow = memo(function FindingRow({
             <span className="sr-only">Severidad: </span>
             {SEVERITY_LABEL[finding.severity]}
           </span>
-          <DecisionChip decision={item.decision} base={base} />
+          <DecisionChip decision={item.decision} base={base} kind="finding" />
           {hasComment ? <CommentIndicator base={base} /> : null}
         </>
       }
@@ -97,14 +98,15 @@ const FindingRow = memo(function FindingRow({
         selectMode ? <RowCheckbox base={base} itemId={finding.id} selected={selected} onToggle={onToggleSelect} /> : undefined
       }
       actions={
-        <DecisionActions
-          kind="finding"
+        <FindingActions
           itemId={finding.id}
           decision={item.decision}
           hasComment={hasComment}
           commentOpen={commentOpen}
           commentBoxId={commentBoxId}
+          questionId={question === null ? null : question.id}
           onToggleComment={toggleComment}
+          onGoToQuestion={onGoToQuestion}
           onReview={onReview}
         />
       }
@@ -189,14 +191,25 @@ interface FindingsViewProps {
   readonly questionItems: readonly QuestionItem[];
   readonly onReview: DispatchReview;
   readonly onGoToQuestion: (questionId: string) => void;
+  /** What was just discarded, with its undo (CH-52); `null` when there is nothing to undo. */
+  readonly discardNotice?: { readonly message: string; readonly onUndo: () => void; readonly onDismiss: () => void } | null;
 }
 
-export function FindingsView({ findings, request, review, questionItems, onReview, onGoToQuestion }: FindingsViewProps) {
+/** Findings the person did not discard stay in the list; the discarded ones go to their own section (CH-52). */
+export function FindingsView({ findings, request, review, questionItems, onReview, onGoToQuestion, discardNotice = null }: FindingsViewProps) {
   const [filter, setFilter] = useState<FindingFilter>(NO_FINDING_FILTER);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
 
-  const sorted = useMemo(() => sortFindingsBySeverity(findings), [findings]);
+  const open = useMemo(
+    () => findings.filter((finding) => getFindingReview(review, finding.id).decision !== "rejected"),
+    [findings, review],
+  );
+  const discarded = useMemo(
+    () => sortFindingsBySeverity(findings.filter((finding) => getFindingReview(review, finding.id).decision === "rejected")),
+    [findings, review],
+  );
+  const sorted = useMemo(() => sortFindingsBySeverity(open), [open]);
   const visible = useMemo(() => filterFindings(sorted, review, filter), [sorted, review, filter]);
   const visibleIds = useMemo(() => visible.map((finding) => finding.id), [visible]);
 
@@ -220,12 +233,22 @@ export function FindingsView({ findings, request, review, questionItems, onRevie
     setSelectedIds(new Set());
   };
 
+  const discardedEntries: readonly DiscardedEntry[] = discarded.map((finding) => ({
+    id: finding.id,
+    heading: `Problema ${finding.id}`,
+    text: findingStatement(finding),
+    statusLabel: FINDING_DECISION_LABEL.rejected,
+    restoreLabel: `Restaurar problema ${finding.id}`,
+    onRestore: () => onReview({ type: "set_decision", kind: "finding", id: finding.id, decision: "pending" }),
+  }));
+
   if (findings.length === 0) {
     return <p data-test-id="findings-empty">El agente no encontró problemas en la historia.</p>;
   }
 
   return (
     <div data-test-id="view-findings">
+      {discardNotice === null ? null : <DiscardNotice {...discardNotice} />}
       <div className="view-toolbar">
         <Disclosure testId="finding-filters" label="Filtrar" className="disclosure-inline">
           <div className="filters" role="group" aria-label="Filtros de problemas">
@@ -233,7 +256,7 @@ export function FindingsView({ findings, request, review, questionItems, onRevie
               testId="finding-filter-state"
               label="Estado"
               value={filter.decision}
-              options={optionsFromLabels(DECISION_LABEL)}
+              options={optionsFromLabels({ pending: FINDING_DECISION_LABEL.pending, approved: FINDING_DECISION_LABEL.approved })}
               onChange={(decision) => setFilter({ ...filter, decision })}
             />
             <FilterSelect
@@ -255,7 +278,7 @@ export function FindingsView({ findings, request, review, questionItems, onRevie
         <SelectModeToggle idPrefix="findings" active={selectMode} onToggle={toggleSelectMode} />
       </div>
       <p role="status" className="muted" data-test-id="findings-visible-count">
-        Mostrando {visible.length} de {findings.length} problemas, los bloqueantes primero.
+        Mostrando {visible.length} de {open.length} problemas, los bloqueantes primero.
       </p>
       {selectMode ? (
         <BulkToolbar
@@ -266,9 +289,12 @@ export function FindingsView({ findings, request, review, questionItems, onRevie
           onSelectVisible={() => setSelectedIds(new Set(visibleIds))}
           onClearSelection={() => setSelectedIds(new Set())}
           onApply={apply}
+          discardOnly
         />
       ) : null}
-      {visible.length === 0 ? (
+      {open.length === 0 ? (
+        <p data-test-id="findings-all-discarded">Descartó todos los problemas. Puede restaurarlos desde «Descartados».</p>
+      ) : visible.length === 0 ? (
         <p data-test-id="findings-no-match">Ningún problema coincide con los filtros.</p>
       ) : (
         <ul className="row-list" aria-label="Problemas">
@@ -292,6 +318,7 @@ export function FindingsView({ findings, request, review, questionItems, onRevie
           })}
         </ul>
       )}
+      <DiscardedSection idPrefix="findings-discarded" entries={discardedEntries} ariaLabel="Problemas descartados" />
     </div>
   );
 }

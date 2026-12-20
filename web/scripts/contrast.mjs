@@ -92,7 +92,12 @@ const ROW = ["--color-surface", "--color-surface-nested"];
 /** Backdrops as ordered token layers, bottom first. */
 const BACKDROPS = {
   "page": ["--color-bg"],
-  "header": ["--color-header-bg"],
+  // The header is a dark gradient from `topbar-bg` to `topbar-bg-end`; its pills and steps add a translucent layer.
+  "header (start)": ["--color-topbar-bg"],
+  "header (end)": ["--color-topbar-bg-end"],
+  "header pill": ["--color-topbar-bg-end", "--color-topbar-surface"],
+  "header pill (hover)": ["--color-topbar-bg-end", "--color-topbar-surface-hover"],
+  "header pill (accent)": ["--color-topbar-bg-end", "--color-topbar-accent-bg"],
   "panel": ["--color-surface"],
   "row (panel > row)": ROW,
   "chip (row + neutral)": [...ROW, "--color-neutral-bg"],
@@ -116,16 +121,23 @@ function pairs() {
     list.push({ label, fg, layers: named ? BACKDROPS[backdrop] : backdrop, backdropName: named ? backdrop : null, min, kind });
   };
 
-  for (const name of ["page", "header", "panel", "row (panel > row)", "chip (row + neutral)", "table head (panel + neutral)", "dialog", "dialog chip", "hovered button"]) {
+  for (const name of ["page", "panel", "row (panel > row)", "chip (row + neutral)", "table head (panel + neutral)", "dialog", "dialog chip", "hovered button"]) {
     add("Body text", "--color-text", name, TEXT);
     add("Secondary text", "--color-muted", name, TEXT);
+  }
+  // The header is dark: its text uses the light `topbar` tokens, never the body text colours.
+  for (const name of ["header (start)", "header (end)", "header pill", "header pill (hover)"]) {
+    add("Header text (title, active step)", "--color-topbar-text", name, TEXT);
+    add("Header secondary text (subtitle, steps)", "--color-topbar-muted", name, TEXT);
+  }
+  for (const name of ["header (start)", "header (end)", "header pill", "header pill (accent)"]) {
+    add("Header accent text (suite label, done step, live run)", "--color-cyan-bright", name, TEXT);
   }
   for (const name of ["field in panel", "field in row", "dialog field"]) {
     add("Text typed in a field", "--color-text", name, TEXT);
     add("Placeholder", "--color-placeholder", name, TEXT);
   }
   add("Disabled button label", "--color-muted", "disabled button", TEXT);
-  add("Brand text in the header", "--color-brand", "header", TEXT);
   for (const name of ["page", "panel", "row (panel > row)", "dialog", "chip (row + neutral)", "hovered button"]) {
     add("Link, secondary button label and active tab", "--color-link", name, TEXT);
   }
@@ -152,7 +164,7 @@ function pairs() {
   add("Label on primary button, pressed button and skip link", "--color-primary-text", ["--color-primary"], TEXT);
   add("Label on primary button when hovered", "--color-primary-text", ["--color-primary-hover"], TEXT);
 
-  for (const name of ["page", "panel", "row (panel > row)", "dialog", "header"]) {
+  for (const name of ["page", "panel", "row (panel > row)", "dialog"]) {
     add("Control border (strong)", "--color-border-strong", name, UI, "ui");
   }
   add("Field border against its fill", "--color-border-strong", "field in row", UI, "ui");
@@ -165,7 +177,9 @@ function pairs() {
     add(`Semantic border or marker: ${kind}`, `--color-${kind}`, "dialog", UI, "ui");
   }
   add("Accent (checkbox, spinner, strong change)", "--color-accent", "row (panel > row)", UI, "ui");
-  add("Brand mark (orange, decoration with no text)", "--color-orange", "header", UI, "ui");
+  add("Brand mark (orange, decoration with no text)", "--color-orange", "header (start)", UI, "ui");
+  add("Emblem icon (white shield on the cyan end of its gradient)", "--color-primary-text", ["--color-cyan"], UI, "ui");
+  add("Header pill border", "--color-cyan-bright", "header (end)", UI, "ui");
   add("Focus ring against the page", "--color-focus", "page", UI, "ui");
   add("Focus ring against a panel", "--color-focus", "panel", UI, "ui");
   add("Focus ring against a row", "--color-focus", "row (panel > row)", UI, "ui");

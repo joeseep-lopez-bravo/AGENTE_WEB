@@ -2,10 +2,13 @@ import { useCallback, useState } from "react";
 import type { Assumption } from "@contract";
 import {
   CHAIN_LABEL,
+  PROBLEM_WITHOUT_QUESTION_LABEL,
+  QUESTION_STATUS_LABEL,
   buildClarifiedRequest,
   countQuestions,
   getAssumptionReview,
   getQuestionReview,
+  getQuestionStatus,
   hasDecisionsAtRisk,
   reviewAgainLabel,
   type ClarifiedRequestResult,
@@ -14,6 +17,7 @@ import {
   type ReviewState,
 } from "../index";
 import { useAnnounce, useSessionApi } from "./context";
+import { DiscardedSection, type DiscardedEntry } from "./DiscardedSection";
 import { AssumptionRow, QuestionRow } from "./QuestionRows";
 import type { DispatchReview } from "./ReviewActions";
 import { ReviewAgainDialog } from "./ReviewAgainDialog";
@@ -47,6 +51,22 @@ export function QuestionsView({ state, items, assumptions, review, focus, onRevi
   // The refusal belongs to the review state it was made against: any change clears it.
   const [refusal, setRefusal] = useState<{ readonly review: ReviewState; readonly message: string } | null>(null);
   const counts = countQuestions(review);
+  // A discarded question leaves the list for its own section; it comes back with its problem (CH-52).
+  const openItems = items.filter((item) => getQuestionStatus(review, item.id) !== "discarded");
+  const discardedEntries: readonly DiscardedEntry[] = items
+    .filter((item) => getQuestionStatus(review, item.id) === "discarded")
+    .map((item) => ({
+      id: item.id,
+      heading: item.origin === "finding_without_question" ? `${PROBLEM_WITHOUT_QUESTION_LABEL} ${item.findingId ?? item.id}` : `Pregunta ${item.id}`,
+      text: item.text,
+      statusLabel: QUESTION_STATUS_LABEL.discarded,
+      restoreLabel: `Restaurar pregunta ${item.id} y su problema`,
+      onRestore: () => {
+        if (item.findingId !== null) {
+          onReview({ type: "set_decision", kind: "finding", id: item.findingId, decision: "pending" });
+        }
+      },
+    }));
 
   const apply = () => {
     const result = buildClarifiedRequest(state.request, state.response, review);
@@ -119,6 +139,7 @@ export function QuestionsView({ state, items, assumptions, review, focus, onRevi
           ) : null}
           <p id="questions-summary" className="muted" data-test-id="questions-summary">
             {counts.pending} pendientes, {counts.answered} respondidas, {counts.notApplicable} no aplican.
+            {counts.discarded > 0 ? ` ${counts.discarded} descartadas.` : ""}
             {counts.pending === 0 ? " No hay preguntas pendientes que copiar." : ""}
           </p>
           {refusal !== null && refusal.review === review ? (
@@ -127,7 +148,7 @@ export function QuestionsView({ state, items, assumptions, review, focus, onRevi
             </div>
           ) : null}
           <ul className="question-list" aria-label="Preguntas">
-            {items.map((item) => (
+            {openItems.map((item) => (
               <QuestionRow
                 key={item.id}
                 item={item}
@@ -137,6 +158,7 @@ export function QuestionsView({ state, items, assumptions, review, focus, onRevi
               />
             ))}
           </ul>
+          <DiscardedSection idPrefix="questions-discarded" entries={discardedEntries} ariaLabel="Preguntas descartadas" />
         </>
       )}
 

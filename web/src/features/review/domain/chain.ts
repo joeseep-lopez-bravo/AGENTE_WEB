@@ -18,7 +18,7 @@ import {
 import { CLARIFIED_CONTEXT_LIMIT, draftToRequest, requestToDraft } from "./input";
 import type { LocalErrorCode } from "./labels";
 import { UNREVIEWED_ASSUMPTION, buildQuestionIdMap, buildQuestionItems, findQuestionForFinding } from "./questions";
-import { getAssumptionReview, getQuestionStatus, type ReviewDecision, type ReviewState } from "./reviewState";
+import { getAssumptionReview, getFindingReview, getQuestionStatus, type ReviewDecision, type ReviewState } from "./reviewState";
 
 /**
  * The review-improve-verify chain around one analysis (see docs/features/qa-agent-chain). Everything
@@ -107,7 +107,10 @@ export function coverageRequest(request: ReviewRequest, chain: ChainState): Revi
 // Human decisions in contract shape
 // ---------------------------------------------------------------------------------------------
 
-/** Every question as the human left it, with contract ids (`Q-nnn`). */
+/** Comment a discarded question travels with, so the agent does not address it (CH-53). Spanish, like the interface. */
+export const DISCARDED_QUESTION_COMMENT = "Descartado por la persona: no debe resolverse en la historia.";
+
+/** Every question as the human left it, with contract ids (`Q-nnn`). A discarded one travels as "No aplica" with a note. */
 export function buildQuestionAnswers(response: CompletedResponse, review: ReviewState): QuestionAnswer[] {
   const ids = buildQuestionIdMap(response);
   return buildQuestionItems(response).map((item): QuestionAnswer => {
@@ -116,8 +119,16 @@ export function buildQuestionAnswers(response: CompletedResponse, review: Review
     if (status === "answered") {
       return { id, text: item.text, state: "answered", answer: (review.questions[item.id]?.answer ?? "").trim() };
     }
+    if (status === "discarded") {
+      return { id, text: item.text, state: "not_applicable", comment: DISCARDED_QUESTION_COMMENT };
+    }
     return { id, text: item.text, state: status === "pending" ? "unanswered" : "not_applicable" };
   });
+}
+
+/** A problem the person discarded (CH-52): rejected findings are the discarded ones; there is no other meaning left. */
+export function isDiscardedFinding(review: ReviewState, findingId: string): boolean {
+  return getFindingReview(review, findingId).decision === "rejected";
 }
 
 /** Every assumption with the human decision; "unreviewed" travels as "undecided". */
@@ -163,6 +174,9 @@ export function questionStateOfFinding(
     return "none";
   }
   const status = getQuestionStatus(review, item.id);
+  if (status === "discarded") {
+    return "not_applicable";
+  }
   return status === "pending" ? "unanswered" : status;
 }
 
@@ -205,7 +219,7 @@ export function buildImproveRequest(
   }
   const parsed = ImproveRequestSchema.safeParse({
     original: plainStory(request),
-    findings: response.findings,
+    findings: response.findings.filter((finding) => !isDiscardedFinding(review, finding.id)),
     questions,
     assumptions: buildAssumptionDecisions(response, review),
   });
@@ -221,10 +235,12 @@ export function buildVerifyRequest(
 ): BuildChainRequestResult<VerifyRequest> {
   const parsed = VerifyRequestSchema.safeParse({
     original: plainStory(original),
-    findings: response.findings.map((finding) => ({
-      finding,
-      questionState: questionStateOfFinding(response, review, finding.id),
-    })),
+    findings: response.findings
+      .filter((finding) => !isDiscardedFinding(review, finding.id))
+      .map((finding) => ({
+        finding,
+        questionState: questionStateOfFinding(response, review, finding.id),
+      })),
     improved: { title: improved.title, story: improved.story, acceptanceCriteria: improved.acceptanceCriteria },
   });
   return parsed.success ? { ok: true, request: parsed.data } : invalid("La solicitud de verificación no es válida.");
@@ -266,7 +282,7 @@ export function buildOpenItems(
   const items: OpenItem[] = [...(chain.improvement?.improved.openItems ?? [])];
   const known = new Set(items.map((item) => item.sourceId));
   for (const question of buildQuestionAnswers(response, review)) {
-    if (question.state !== "answered" && !known.has(question.id)) {
+    if (question.state !== "answered" && question.comment !== DISCARDED_QUESTION_COMMENT && !known.has(question.id)) {
       items.push({ sourceId: question.id, text: question.text });
       known.add(question.id);
     }

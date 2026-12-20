@@ -35,7 +35,7 @@ const response = makeCompleted({
 describe("W-31, W-36: defaults", () => {
   it("W-31: every question starts pending and every assumption unreviewed", () => {
     const state = createReviewState(response);
-    expect(countQuestions(state)).toEqual({ pending: 3, answered: 0, notApplicable: 0, total: 3 });
+    expect(countQuestions(state)).toEqual({ pending: 3, answered: 0, notApplicable: 0, total: 3, discarded: 0 });
     expect(countAssumptions(state)).toEqual({ unreviewed: 2, confirmed: 0, incorrect: 0, total: 2 });
     expect(getQuestionReview(state, "Q-001")).toEqual({ answer: "", notApplicable: false });
     expect(getAssumptionReview(state, "A-001")).toEqual({ state: "unreviewed", correction: "" });
@@ -58,7 +58,7 @@ describe("AC-W13: answering a question", () => {
     const state = setQuestionAnswer(createReviewState(response), "Q-001", "No minimum.");
     expect(getQuestionStatus(state, "Q-001")).toBe("answered");
     expect(getQuestionReview(state, "Q-001").answer).toBe("No minimum.");
-    expect(countQuestions(state)).toEqual({ pending: 2, answered: 1, notApplicable: 0, total: 3 });
+    expect(countQuestions(state)).toEqual({ pending: 2, answered: 1, notApplicable: 0, total: 3, discarded: 0 });
   });
 
   it("AC-W13: clearing the text or typing only blanks returns the question to pending", () => {
@@ -71,7 +71,7 @@ describe("AC-W13: answering a question", () => {
     let state = setQuestionAnswer(createReviewState(response), "Q-001", "No minimum.");
     state = setQuestionNotApplicable(state, "Q-001", true);
     expect(getQuestionStatus(state, "Q-001")).toBe("not_applicable");
-    expect(countQuestions(state)).toEqual({ pending: 2, answered: 0, notApplicable: 1, total: 3 });
+    expect(countQuestions(state)).toEqual({ pending: 2, answered: 0, notApplicable: 1, total: 3, discarded: 0 });
     state = setQuestionNotApplicable(state, "Q-001", false);
     expect(getQuestionStatus(state, "Q-001")).toBe("answered");
     expect(getQuestionReview(state, "Q-001").answer).toBe("No minimum.");
@@ -159,7 +159,7 @@ describe("W-31, W-36: review actions", () => {
     state = applyReviewAction(state, response, { type: "set_question_not_applicable", id: "Q-002", notApplicable: true });
     state = applyReviewAction(state, response, { type: "set_assumption_state", id: "A-001", state: "incorrect" });
     state = applyReviewAction(state, response, { type: "set_assumption_correction", id: "A-001", correction: "Round up." });
-    expect(countQuestions(state)).toEqual({ pending: 1, answered: 1, notApplicable: 1, total: 3 });
+    expect(countQuestions(state)).toEqual({ pending: 1, answered: 1, notApplicable: 1, total: 3, discarded: 0 });
     expect(getAssumptionReview(state, "A-001")).toEqual({ state: "incorrect", correction: "Round up." });
   });
 

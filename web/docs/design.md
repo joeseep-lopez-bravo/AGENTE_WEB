@@ -304,34 +304,37 @@ Checked with axe in component tests (the locked tab, the improved story verified
 
 ## Visual theme and design tokens
 
-Corporate light theme based on the Bluetab brand (indigo and orange on white and cool grey): minimalist and flat. A very light grey page (`#f5f6fa`), opaque white surfaces with a 1px neutral border, radii of 8px for cards and 6px for fields (pills only for chips), a white header with a hairline, and system fonts only (strict CSP: no external fonts or images). No glass, blur, translucency stacking, glow, gradient or decorative shadow; the dialog carries the only elevation. It is styling only; no DOM, text or behavior changed.
+Corporate light workspace with a dark executive header, on a blue, cyan and orange palette: a light grey page (`#f1f5f9`), opaque white surfaces with a 1px neutral border, a dark gradient header with light text, rounded cards, and system fonts only (strict CSP: no external fonts or images). Icons come from `lucide-react` and the screens and tabs animate with `motion` (`MotionConfig reducedMotion="user"`, so reduced motion is respected). It is styling and motion only; no behavior changed.
 
-**Single source of truth.** Every colour is a CSS custom property in the `:root` block of `src/styles.css`; the rest of the stylesheet and the components use `var(--token)`. `src/theme.test.ts` fails on a `var(--x)` that is not defined, on a hex/`rgb()`/`hsl()` literal outside the `:root` blocks or in a non-test `.ts`/`.tsx`, on an inline `style={...}`, on a stale contrast table in this file, and on any contrast pair below its threshold. `index.html` carries `<meta name="theme-color" content="#ffffff">` (the header colour) and `color-scheme` is `light`, so inputs, selects, popups and scrollbars are light too.
+**Single source of truth.** Every colour is a CSS custom property in the `:root` block of `src/styles.css`; the rest of the stylesheet and the components use `var(--token)`. `src/theme.test.ts` fails on a `var(--x)` that is not defined, on a hex/`rgb()`/`hsl()` literal outside the `:root` blocks or in a non-test `.ts`/`.tsx`, on an inline `style={...}`, on a stale contrast table in this file, and on any contrast pair below its threshold. `index.html` carries `<meta name="theme-color" content="#0b132b">` (the header colour) and `color-scheme` is `light`, so inputs, selects, popups and scrollbars are light too. The header is dark, so its text never uses the body text colours: it uses the `topbar` tokens, and the contrast script checks them over the gradient and over the translucent pills.
 
 ### Tokens
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--color-bg` | `#f5f6fa` | Page background |
-| `--color-text` | `#1b1b2f` | Body text and headings (dark neutral) |
-| `--color-muted` | `#5b5f73` | Secondary text, hints, inactive tabs |
-| `--color-placeholder` | `#6b6f82` | Placeholder text |
-| `--color-brand` | `#2a2a8c` | The brand text "Agente QA" in the header |
-| `--color-link` | `#2a2a8c` | Links, secondary-button label, tertiary actions, disclosure toggles |
-| `--color-surface`, `--color-surface-solid`, `--color-header-bg`, `--color-field-bg` | `#ffffff` | Panels, tab panel, dialogs, header, inputs |
-| `--color-surface-nested` | `#f8f9fc` | Rows, questions, bulk bar, criteria (one grey step inside a panel) |
-| `--color-neutral-bg` | `#eef0f6` | Neutral chips, table head, read-only textarea, hover |
-| `--color-disabled-bg` | `#f0f1f5` | Disabled (`aria-disabled`) buttons |
-| `--color-scrim` | `rgba(27,27,47,0.5)` | Dialog backdrop (the only translucent colour; it carries no text) |
-| `--color-border` | `#d9dce6` | Subtle card and row borders (decorative) |
-| `--color-border-strong` | `#7f8499` | Control borders: inputs, open rows, thumbnails (3:1 or more) |
-| `--color-primary`, `--color-primary-hover`, `--color-primary-text` | `#2a2a8c`, `#1e1e70`, `#ffffff` | Solid primary button, pressed button, active tab and its underline, skip link, selection |
-| `--color-accent` | `#2a2a8c` | Checkbox accent, spinner, strong change marker |
-| `--color-orange` | `#e4481c` | Non-text accent only: the small mark before the brand text (4.0:1 on white, so never used for text) |
-| `--color-success` / `-bg` | `#1e6b3a` / `#e7f3ec` | Aprobado, Respondida, Cubierto, positive verdict |
-| `--color-warning` / `-bg` | `#7a4b00` / `#fdf1d6` | Mayor, Provisional, Editado, Ronda, proposal label, demo notice |
-| `--color-danger` / `-bg` | `#a4262c` / `#fcebec` | Rechazado, Bloqueante, Sin prueba, errors, flagged rows |
-| `--color-info` / `-bg` | `#24508f` / `#e8eefa` | Informational notices |
+| `--color-bg` | `#f1f5f9` | Page background |
+| `--color-text` | `#0f172a` | Body text and headings (dark slate) |
+| `--color-muted` | `#475569` | Secondary text, hints, inactive tabs |
+| `--color-placeholder` | `#64748b` | Placeholder text |
+| `--color-link` | `#1d4ed8` | Links, secondary-button label, tertiary actions, disclosure toggles |
+| `--color-surface`, `--color-surface-solid`, `--color-field-bg` | `#ffffff` | Panels, tab panel, dialogs, inputs |
+| `--color-topbar-bg`, `--color-topbar-bg-end` | `#0b132b`, `#132247` | The dark header gradient (the only dark area) |
+| `--color-topbar-text`, `--color-topbar-muted` | `#f8fafc`, `#cbd5e1` | Header title and active step; subtitle and inactive steps (light text on the dark header) |
+| `--color-topbar-surface`, `-surface-hover`, `-border`, `-accent-bg` | translucent white / cyan | Pills and steps inside the header (the contrast script layers them over the gradient) |
+| `--color-surface-nested` | `#f8fafc` | Rows, questions, bulk bar, criteria (one grey step inside a panel) |
+| `--color-neutral-bg` | `#e2e8f0` | Neutral chips, table head, read-only textarea, hover |
+| `--color-disabled-bg` | `#f1f5f9` | Disabled (`aria-disabled`) buttons |
+| `--color-scrim` | `rgba(11,19,43,0.58)` | Dialog backdrop (it carries no text) |
+| `--color-border` | `#dbe3ef` | Subtle card and row borders (decorative) |
+| `--color-border-strong` | `#64748b` | Control borders: inputs, open rows, thumbnails (3:1 or more) |
+| `--color-primary`, `--color-primary-hover`, `--color-primary-text` | `#1d4ed8`, `#1e3a8a`, `#ffffff` | Solid primary button, pressed button, active tab and its underline, skip link, selection |
+| `--color-accent` | `#1d4ed8` | Checkbox accent, spinner, strong change marker |
+| `--color-cyan`, `--color-cyan-bright` | `#0891b2`, `#22d3ee` | Emblem gradient end; accent text on the dark header (suite label, done step, live run) |
+| `--color-orange` | `#ea580c` | Non-text accent only: the mark on the emblem and the end of the header line |
+| `--color-success` / `-bg` | `#047857` / `#ecfdf5` | Aprobado, Respondida, Cubierto, positive verdict |
+| `--color-warning` / `-bg` | `#b45309` / `#fffbeb` | Mayor, Provisional, Editado, Ronda, proposal label, demo notice |
+| `--color-danger` / `-bg` | `#be123c` / `#fff1f2` | Rechazado, Descartado, Bloqueante, Sin prueba, errors, flagged rows |
+| `--color-info` / `-bg` | `#1e40af` / `#eff6ff` | Informational notices |
 | `--color-mark-bg`, `--color-mark-text` | `#ffe58a`, `#1b1b2f` | Quote highlight (also bold, underlined, outlined) |
 | `--color-focus`, `--color-focus-halo` | `#2a2a8c`, `#ffffff` | Focus ring (2px) and the white halo that fills its 2px offset |
 | `--shadow-dialog`, `--radius-*` | | The dialog's elevation, radii (8 card, 6 field, 4 small, pill for chips) |
@@ -362,205 +365,225 @@ Generated by `node scripts/contrast.mjs --write-docs` from `src/styles.css`; the
 
 | Pair | Foreground | Background | Ratio | Needs | Result |
 | --- | --- | --- | ---: | --- | --- |
-| Body text | `text` #1b1b2f | page #f5f6fa | 15.63 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | page #f5f6fa | 5.84 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | header #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | header #ffffff | 6.31 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | panel #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | panel #ffffff | 6.31 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | row (panel > row) #f8f9fc | 16.03 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | row (panel > row) #f8f9fc | 5.99 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | chip (row + neutral) #eef0f6 | 14.81 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | chip (row + neutral) #eef0f6 | 5.54 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | table head (panel + neutral) #eef0f6 | 14.81 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | table head (panel + neutral) #eef0f6 | 5.54 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | dialog #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | dialog #ffffff | 6.31 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | dialog chip #eef0f6 | 14.81 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | dialog chip #eef0f6 | 5.54 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | hovered button #eef0f6 | 14.81 | text 4.5 | pass |
-| Secondary text | `muted` #5b5f73 | hovered button #eef0f6 | 5.54 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | field in panel #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #6b6f82 | field in panel #ffffff | 4.97 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | field in row #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #6b6f82 | field in row #ffffff | 4.97 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | dialog field #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #6b6f82 | dialog field #ffffff | 4.97 | text 4.5 | pass |
-| Disabled button label | `muted` #5b5f73 | disabled button #f0f1f5 | 5.59 | text 4.5 | pass |
-| Brand text in the header | `brand` #2a2a8c | header #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | page #f5f6fa | 10.75 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | panel #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | row (panel > row) #f8f9fc | 11.03 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | dialog #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | chip (row + neutral) #eef0f6 | 10.19 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | hovered button #eef0f6 | 10.19 | text 4.5 | pass |
-| Active tab on hover | `primary` #2a2a8c | hovered button #eef0f6 | 10.19 | text 4.5 | pass |
-| success text on its own tint | `success` #1e6b3a | surface + success-bg #e7f3ec | 5.72 | text 4.5 | pass |
-| success text without tint | `success` #1e6b3a | panel #ffffff | 6.52 | text 4.5 | pass |
-| success text on its own tint | `success` #1e6b3a | surface + surface-nested + success-bg #e7f3ec | 5.72 | text 4.5 | pass |
-| success text without tint | `success` #1e6b3a | row (panel > row) #f8f9fc | 6.20 | text 4.5 | pass |
-| success text on its own tint | `success` #1e6b3a | surface-solid + success-bg #e7f3ec | 5.72 | text 4.5 | pass |
-| success text without tint | `success` #1e6b3a | dialog #ffffff | 6.52 | text 4.5 | pass |
-| warning text on its own tint | `warning` #7a4b00 | surface + warning-bg #fdf1d6 | 6.61 | text 4.5 | pass |
-| warning text without tint | `warning` #7a4b00 | panel #ffffff | 7.41 | text 4.5 | pass |
-| warning text on its own tint | `warning` #7a4b00 | surface + surface-nested + warning-bg #fdf1d6 | 6.61 | text 4.5 | pass |
-| warning text without tint | `warning` #7a4b00 | row (panel > row) #f8f9fc | 7.04 | text 4.5 | pass |
-| warning text on its own tint | `warning` #7a4b00 | surface-solid + warning-bg #fdf1d6 | 6.61 | text 4.5 | pass |
-| warning text without tint | `warning` #7a4b00 | dialog #ffffff | 7.41 | text 4.5 | pass |
-| danger text on its own tint | `danger` #a4262c | surface + danger-bg #fcebec | 6.30 | text 4.5 | pass |
-| danger text without tint | `danger` #a4262c | panel #ffffff | 7.26 | text 4.5 | pass |
-| danger text on its own tint | `danger` #a4262c | surface + surface-nested + danger-bg #fcebec | 6.30 | text 4.5 | pass |
-| danger text without tint | `danger` #a4262c | row (panel > row) #f8f9fc | 6.90 | text 4.5 | pass |
-| danger text on its own tint | `danger` #a4262c | surface-solid + danger-bg #fcebec | 6.30 | text 4.5 | pass |
-| danger text without tint | `danger` #a4262c | dialog #ffffff | 7.26 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | bg + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface + surface-nested + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface-solid + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | bg + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface + surface-nested + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface-solid + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | bg + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface + surface-nested + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface-solid + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | bg + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface + surface-nested + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface-solid + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Highlight (mark) | `mark-text` #1b1b2f | mark-bg #ffe58a | 13.52 | text 4.5 | pass |
-| Label on primary button, pressed button and skip link | `primary-text` #ffffff | primary #2a2a8c | 11.61 | text 4.5 | pass |
-| Label on primary button when hovered | `primary-text` #ffffff | primary-hover #1e1e70 | 14.24 | text 4.5 | pass |
-| Control border (strong) | `border-strong` #7f8499 | page #f5f6fa | 3.43 | UI 3 | pass |
-| Control border (strong) | `border-strong` #7f8499 | panel #ffffff | 3.71 | UI 3 | pass |
-| Control border (strong) | `border-strong` #7f8499 | row (panel > row) #f8f9fc | 3.52 | UI 3 | pass |
-| Control border (strong) | `border-strong` #7f8499 | dialog #ffffff | 3.71 | UI 3 | pass |
-| Control border (strong) | `border-strong` #7f8499 | header #ffffff | 3.71 | UI 3 | pass |
-| Field border against its fill | `border-strong` #7f8499 | field in row #ffffff | 3.71 | UI 3 | pass |
-| Field border against its fill | `border-strong` #7f8499 | dialog field #ffffff | 3.71 | UI 3 | pass |
-| Secondary button border | `primary` #2a2a8c | panel #ffffff | 11.61 | UI 3 | pass |
-| Secondary button border | `primary` #2a2a8c | row (panel > row) #f8f9fc | 11.03 | UI 3 | pass |
-| Invalid field border | `danger` #a4262c | field in row #ffffff | 7.26 | UI 3 | pass |
-| Semantic border or marker: success | `success` #1e6b3a | row (panel > row) #f8f9fc | 6.20 | UI 3 | pass |
-| Semantic border or marker: success | `success` #1e6b3a | dialog #ffffff | 6.52 | UI 3 | pass |
-| Semantic border or marker: warning | `warning` #7a4b00 | row (panel > row) #f8f9fc | 7.04 | UI 3 | pass |
-| Semantic border or marker: warning | `warning` #7a4b00 | dialog #ffffff | 7.41 | UI 3 | pass |
-| Semantic border or marker: danger | `danger` #a4262c | row (panel > row) #f8f9fc | 6.90 | UI 3 | pass |
-| Semantic border or marker: danger | `danger` #a4262c | dialog #ffffff | 7.26 | UI 3 | pass |
-| Semantic border or marker: info | `info` #24508f | row (panel > row) #f8f9fc | 7.62 | UI 3 | pass |
-| Semantic border or marker: info | `info` #24508f | dialog #ffffff | 8.02 | UI 3 | pass |
-| Accent (checkbox, spinner, strong change) | `accent` #2a2a8c | row (panel > row) #f8f9fc | 11.03 | UI 3 | pass |
-| Brand mark (orange, decoration with no text) | `orange` #e4481c | header #ffffff | 4.01 | UI 3 | pass |
-| Focus ring against the page | `focus` #2a2a8c | page #f5f6fa | 10.75 | UI 3 | pass |
-| Focus ring against a panel | `focus` #2a2a8c | panel #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against a row | `focus` #2a2a8c | row (panel > row) #f8f9fc | 11.03 | UI 3 | pass |
-| Focus ring against a dialog | `focus` #2a2a8c | dialog #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against its halo | `focus` #2a2a8c | focus-halo #ffffff | 11.61 | UI 3 | pass |
-| Subtle border (decorative) | `border` #d9dce6 | row (panel > row) #f8f9fc | 1.30 | info | info |
-| Subtle border (decorative) | `border` #d9dce6 | dialog #ffffff | 1.37 | info | info |
+| Body text | `text` #0f172a | page #f1f5f9 | 16.30 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | page #f1f5f9 | 6.92 | text 4.5 | pass |
+| Body text | `text` #0f172a | panel #ffffff | 17.85 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | panel #ffffff | 7.58 | text 4.5 | pass |
+| Body text | `text` #0f172a | row (panel > row) #f8fafc | 17.06 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | row (panel > row) #f8fafc | 7.24 | text 4.5 | pass |
+| Body text | `text` #0f172a | chip (row + neutral) #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | chip (row + neutral) #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | table head (panel + neutral) #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | table head (panel + neutral) #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | dialog #ffffff | 17.85 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | dialog #ffffff | 7.58 | text 4.5 | pass |
+| Body text | `text` #0f172a | dialog chip #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | dialog chip #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | hovered button #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | hovered button #e2e8f0 | 6.15 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header (start) #0b132b | 17.57 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header (start) #0b132b | 12.38 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header (end) #132247 | 14.90 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header (end) #132247 | 10.50 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header pill #243154 | 12.18 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header pill #243154 | 8.58 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header pill (hover) #323f5f | 10.02 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header pill (hover) #323f5f | 7.06 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header (start) #0b132b | 10.17 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header (end) #132247 | 8.62 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header pill #243154 | 7.05 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header pill (accent) #153e62 | 6.10 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | field in panel #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | field in panel #ffffff | 4.76 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | field in row #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | field in row #ffffff | 4.76 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | dialog field #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | dialog field #ffffff | 4.76 | text 4.5 | pass |
+| Disabled button label | `muted` #475569 | disabled button #f1f5f9 | 6.92 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | page #f1f5f9 | 6.12 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | panel #ffffff | 6.70 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | dialog #ffffff | 6.70 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | chip (row + neutral) #e2e8f0 | 5.44 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | hovered button #e2e8f0 | 5.44 | text 4.5 | pass |
+| Active tab on hover | `primary` #1d4ed8 | hovered button #e2e8f0 | 5.44 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | panel #ffffff | 5.48 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface + surface-nested + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | row (panel > row) #f8fafc | 5.24 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface-solid + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | dialog #ffffff | 5.48 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | panel #ffffff | 5.02 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface + surface-nested + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | row (panel > row) #f8fafc | 4.80 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface-solid + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | dialog #ffffff | 5.02 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | panel #ffffff | 6.29 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface + surface-nested + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | row (panel > row) #f8fafc | 6.01 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface-solid + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | dialog #ffffff | 6.29 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | bg + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface + surface-nested + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface-solid + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | bg + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface + surface-nested + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface-solid + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | bg + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface + surface-nested + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface-solid + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | bg + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface + surface-nested + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface-solid + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Highlight (mark) | `mark-text` #0f172a | mark-bg #fde68a | 14.33 | text 4.5 | pass |
+| Label on primary button, pressed button and skip link | `primary-text` #ffffff | primary #1d4ed8 | 6.70 | text 4.5 | pass |
+| Label on primary button when hovered | `primary-text` #ffffff | primary-hover #1e3a8a | 10.36 | text 4.5 | pass |
+| Control border (strong) | `border-strong` #64748b | page #f1f5f9 | 4.34 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | panel #ffffff | 4.76 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | row (panel > row) #f8fafc | 4.55 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | dialog #ffffff | 4.76 | UI 3 | pass |
+| Field border against its fill | `border-strong` #64748b | field in row #ffffff | 4.76 | UI 3 | pass |
+| Field border against its fill | `border-strong` #64748b | dialog field #ffffff | 4.76 | UI 3 | pass |
+| Secondary button border | `primary` #1d4ed8 | panel #ffffff | 6.70 | UI 3 | pass |
+| Secondary button border | `primary` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Invalid field border | `danger` #be123c | field in row #ffffff | 6.29 | UI 3 | pass |
+| Semantic border or marker: success | `success` #047857 | row (panel > row) #f8fafc | 5.24 | UI 3 | pass |
+| Semantic border or marker: success | `success` #047857 | dialog #ffffff | 5.48 | UI 3 | pass |
+| Semantic border or marker: warning | `warning` #b45309 | row (panel > row) #f8fafc | 4.80 | UI 3 | pass |
+| Semantic border or marker: warning | `warning` #b45309 | dialog #ffffff | 5.02 | UI 3 | pass |
+| Semantic border or marker: danger | `danger` #be123c | row (panel > row) #f8fafc | 6.01 | UI 3 | pass |
+| Semantic border or marker: danger | `danger` #be123c | dialog #ffffff | 6.29 | UI 3 | pass |
+| Semantic border or marker: info | `info` #1e40af | row (panel > row) #f8fafc | 8.34 | UI 3 | pass |
+| Semantic border or marker: info | `info` #1e40af | dialog #ffffff | 8.72 | UI 3 | pass |
+| Accent (checkbox, spinner, strong change) | `accent` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Brand mark (orange, decoration with no text) | `orange` #ea580c | header (start) #0b132b | 5.16 | UI 3 | pass |
+| Emblem icon (white shield on the cyan end of its gradient) | `primary-text` #ffffff | cyan #0891b2 | 3.68 | UI 3 | pass |
+| Header pill border | `cyan-bright` #22d3ee | header (end) #132247 | 8.62 | UI 3 | pass |
+| Focus ring against the page | `focus` #1d4ed8 | page #f1f5f9 | 6.12 | UI 3 | pass |
+| Focus ring against a panel | `focus` #1d4ed8 | panel #ffffff | 6.70 | UI 3 | pass |
+| Focus ring against a row | `focus` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Focus ring against a dialog | `focus` #1d4ed8 | dialog #ffffff | 6.70 | UI 3 | pass |
+| Focus ring against its halo | `focus` #1d4ed8 | focus-halo #ffffff | 6.70 | UI 3 | pass |
+| Subtle border (decorative) | `border` #dbe3ef | row (panel > row) #f8fafc | 1.24 | info | info |
+| Subtle border (decorative) | `border` #dbe3ef | dialog #ffffff | 1.29 | info | info |
 
 ### prefers-contrast: more
 
 | Pair | Foreground | Background | Ratio | Needs | Result |
 | --- | --- | --- | ---: | --- | --- |
-| Body text | `text` #1b1b2f | page #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | page #ffffff | 9.76 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | header #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | header #ffffff | 9.76 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | panel #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | panel #ffffff | 9.76 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | row (panel > row) #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | row (panel > row) #ffffff | 9.76 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | chip (row + neutral) #e4e7f0 | 13.65 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | chip (row + neutral) #e4e7f0 | 7.89 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | table head (panel + neutral) #e4e7f0 | 13.65 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | table head (panel + neutral) #e4e7f0 | 7.89 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | dialog #ffffff | 16.88 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | dialog #ffffff | 9.76 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | dialog chip #e4e7f0 | 13.65 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | dialog chip #e4e7f0 | 7.89 | text 4.5 | pass |
-| Body text | `text` #1b1b2f | hovered button #e4e7f0 | 13.65 | text 4.5 | pass |
-| Secondary text | `muted` #3f4357 | hovered button #e4e7f0 | 7.89 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | field in panel #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #4a4e62 | field in panel #ffffff | 8.21 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | field in row #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #4a4e62 | field in row #ffffff | 8.21 | text 4.5 | pass |
-| Text typed in a field | `text` #1b1b2f | dialog field #ffffff | 16.88 | text 4.5 | pass |
-| Placeholder | `placeholder` #4a4e62 | dialog field #ffffff | 8.21 | text 4.5 | pass |
-| Disabled button label | `muted` #3f4357 | disabled button #ffffff | 9.76 | text 4.5 | pass |
-| Brand text in the header | `brand` #2a2a8c | header #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | page #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | panel #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | row (panel > row) #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | dialog #ffffff | 11.61 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | chip (row + neutral) #e4e7f0 | 9.39 | text 4.5 | pass |
-| Link, secondary button label and active tab | `link` #2a2a8c | hovered button #e4e7f0 | 9.39 | text 4.5 | pass |
-| Active tab on hover | `primary` #2a2a8c | hovered button #e4e7f0 | 9.39 | text 4.5 | pass |
-| success text on its own tint | `success` #14522b | surface + success-bg #e7f3ec | 8.11 | text 4.5 | pass |
-| success text without tint | `success` #14522b | panel #ffffff | 9.24 | text 4.5 | pass |
-| success text on its own tint | `success` #14522b | surface + surface-nested + success-bg #e7f3ec | 8.11 | text 4.5 | pass |
-| success text without tint | `success` #14522b | row (panel > row) #ffffff | 9.24 | text 4.5 | pass |
-| success text on its own tint | `success` #14522b | surface-solid + success-bg #e7f3ec | 8.11 | text 4.5 | pass |
-| success text without tint | `success` #14522b | dialog #ffffff | 9.24 | text 4.5 | pass |
-| warning text on its own tint | `warning` #5e3a00 | surface + warning-bg #fdf1d6 | 9.00 | text 4.5 | pass |
-| warning text without tint | `warning` #5e3a00 | panel #ffffff | 10.09 | text 4.5 | pass |
-| warning text on its own tint | `warning` #5e3a00 | surface + surface-nested + warning-bg #fdf1d6 | 9.00 | text 4.5 | pass |
-| warning text without tint | `warning` #5e3a00 | row (panel > row) #ffffff | 10.09 | text 4.5 | pass |
-| warning text on its own tint | `warning` #5e3a00 | surface-solid + warning-bg #fdf1d6 | 9.00 | text 4.5 | pass |
-| warning text without tint | `warning` #5e3a00 | dialog #ffffff | 10.09 | text 4.5 | pass |
-| danger text on its own tint | `danger` #85181e | surface + danger-bg #fcebec | 8.49 | text 4.5 | pass |
-| danger text without tint | `danger` #85181e | panel #ffffff | 9.78 | text 4.5 | pass |
-| danger text on its own tint | `danger` #85181e | surface + surface-nested + danger-bg #fcebec | 8.49 | text 4.5 | pass |
-| danger text without tint | `danger` #85181e | row (panel > row) #ffffff | 9.78 | text 4.5 | pass |
-| danger text on its own tint | `danger` #85181e | surface-solid + danger-bg #fcebec | 8.49 | text 4.5 | pass |
-| danger text without tint | `danger` #85181e | dialog #ffffff | 9.78 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | bg + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface + surface-nested + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on success notice or flagged row | `text` #1b1b2f | surface-solid + success-bg #e7f3ec | 14.81 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | bg + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface + surface-nested + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on warning notice or flagged row | `text` #1b1b2f | surface-solid + warning-bg #fdf1d6 | 15.05 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | bg + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface + surface-nested + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on danger notice or flagged row | `text` #1b1b2f | surface-solid + danger-bg #fcebec | 14.65 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | bg + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface + surface-nested + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Body text on info notice or flagged row | `text` #1b1b2f | surface-solid + info-bg #e8eefa | 14.50 | text 4.5 | pass |
-| Highlight (mark) | `mark-text` #1b1b2f | mark-bg #ffe58a | 13.52 | text 4.5 | pass |
-| Label on primary button, pressed button and skip link | `primary-text` #ffffff | primary #2a2a8c | 11.61 | text 4.5 | pass |
-| Label on primary button when hovered | `primary-text` #ffffff | primary-hover #1e1e70 | 14.24 | text 4.5 | pass |
-| Control border (strong) | `border-strong` #3f4357 | page #ffffff | 9.76 | UI 3 | pass |
-| Control border (strong) | `border-strong` #3f4357 | panel #ffffff | 9.76 | UI 3 | pass |
-| Control border (strong) | `border-strong` #3f4357 | row (panel > row) #ffffff | 9.76 | UI 3 | pass |
-| Control border (strong) | `border-strong` #3f4357 | dialog #ffffff | 9.76 | UI 3 | pass |
-| Control border (strong) | `border-strong` #3f4357 | header #ffffff | 9.76 | UI 3 | pass |
-| Field border against its fill | `border-strong` #3f4357 | field in row #ffffff | 9.76 | UI 3 | pass |
-| Field border against its fill | `border-strong` #3f4357 | dialog field #ffffff | 9.76 | UI 3 | pass |
-| Secondary button border | `primary` #2a2a8c | panel #ffffff | 11.61 | UI 3 | pass |
-| Secondary button border | `primary` #2a2a8c | row (panel > row) #ffffff | 11.61 | UI 3 | pass |
-| Invalid field border | `danger` #85181e | field in row #ffffff | 9.78 | UI 3 | pass |
-| Semantic border or marker: success | `success` #14522b | row (panel > row) #ffffff | 9.24 | UI 3 | pass |
-| Semantic border or marker: success | `success` #14522b | dialog #ffffff | 9.24 | UI 3 | pass |
-| Semantic border or marker: warning | `warning` #5e3a00 | row (panel > row) #ffffff | 10.09 | UI 3 | pass |
-| Semantic border or marker: warning | `warning` #5e3a00 | dialog #ffffff | 10.09 | UI 3 | pass |
-| Semantic border or marker: danger | `danger` #85181e | row (panel > row) #ffffff | 9.78 | UI 3 | pass |
-| Semantic border or marker: danger | `danger` #85181e | dialog #ffffff | 9.78 | UI 3 | pass |
-| Semantic border or marker: info | `info` #173d70 | row (panel > row) #ffffff | 10.84 | UI 3 | pass |
-| Semantic border or marker: info | `info` #173d70 | dialog #ffffff | 10.84 | UI 3 | pass |
-| Accent (checkbox, spinner, strong change) | `accent` #2a2a8c | row (panel > row) #ffffff | 11.61 | UI 3 | pass |
-| Brand mark (orange, decoration with no text) | `orange` #e4481c | header #ffffff | 4.01 | UI 3 | pass |
-| Focus ring against the page | `focus` #2a2a8c | page #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against a panel | `focus` #2a2a8c | panel #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against a row | `focus` #2a2a8c | row (panel > row) #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against a dialog | `focus` #2a2a8c | dialog #ffffff | 11.61 | UI 3 | pass |
-| Focus ring against its halo | `focus` #2a2a8c | focus-halo #ffffff | 11.61 | UI 3 | pass |
-| Subtle border (decorative) | `border` #5b5f73 | row (panel > row) #ffffff | 6.31 | info | info |
-| Subtle border (decorative) | `border` #5b5f73 | dialog #ffffff | 6.31 | info | info |
+| Body text | `text` #0f172a | page #f1f5f9 | 16.30 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | page #f1f5f9 | 6.92 | text 4.5 | pass |
+| Body text | `text` #0f172a | panel #ffffff | 17.85 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | panel #ffffff | 7.58 | text 4.5 | pass |
+| Body text | `text` #0f172a | row (panel > row) #f8fafc | 17.06 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | row (panel > row) #f8fafc | 7.24 | text 4.5 | pass |
+| Body text | `text` #0f172a | chip (row + neutral) #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | chip (row + neutral) #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | table head (panel + neutral) #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | table head (panel + neutral) #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | dialog #ffffff | 17.85 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | dialog #ffffff | 7.58 | text 4.5 | pass |
+| Body text | `text` #0f172a | dialog chip #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | dialog chip #e2e8f0 | 6.15 | text 4.5 | pass |
+| Body text | `text` #0f172a | hovered button #e2e8f0 | 14.48 | text 4.5 | pass |
+| Secondary text | `muted` #475569 | hovered button #e2e8f0 | 6.15 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header (start) #0b132b | 17.57 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header (start) #0b132b | 12.38 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header (end) #132247 | 14.90 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header (end) #132247 | 10.50 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header pill #243154 | 12.18 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header pill #243154 | 8.58 | text 4.5 | pass |
+| Header text (title, active step) | `topbar-text` #f8fafc | header pill (hover) #323f5f | 10.02 | text 4.5 | pass |
+| Header secondary text (subtitle, steps) | `topbar-muted` #cbd5e1 | header pill (hover) #323f5f | 7.06 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header (start) #0b132b | 10.17 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header (end) #132247 | 8.62 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header pill #243154 | 7.05 | text 4.5 | pass |
+| Header accent text (suite label, done step, live run) | `cyan-bright` #22d3ee | header pill (accent) #153e62 | 6.10 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | field in panel #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | field in panel #ffffff | 4.76 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | field in row #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | field in row #ffffff | 4.76 | text 4.5 | pass |
+| Text typed in a field | `text` #0f172a | dialog field #ffffff | 17.85 | text 4.5 | pass |
+| Placeholder | `placeholder` #64748b | dialog field #ffffff | 4.76 | text 4.5 | pass |
+| Disabled button label | `muted` #475569 | disabled button #f1f5f9 | 6.92 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | page #f1f5f9 | 6.12 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | panel #ffffff | 6.70 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | dialog #ffffff | 6.70 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | chip (row + neutral) #e2e8f0 | 5.44 | text 4.5 | pass |
+| Link, secondary button label and active tab | `link` #1d4ed8 | hovered button #e2e8f0 | 5.44 | text 4.5 | pass |
+| Active tab on hover | `primary` #1d4ed8 | hovered button #e2e8f0 | 5.44 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | panel #ffffff | 5.48 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface + surface-nested + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | row (panel > row) #f8fafc | 5.24 | text 4.5 | pass |
+| success text on its own tint | `success` #047857 | surface-solid + success-bg #ecfdf5 | 5.21 | text 4.5 | pass |
+| success text without tint | `success` #047857 | dialog #ffffff | 5.48 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | panel #ffffff | 5.02 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface + surface-nested + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | row (panel > row) #f8fafc | 4.80 | text 4.5 | pass |
+| warning text on its own tint | `warning` #b45309 | surface-solid + warning-bg #fffbeb | 4.84 | text 4.5 | pass |
+| warning text without tint | `warning` #b45309 | dialog #ffffff | 5.02 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | panel #ffffff | 6.29 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface + surface-nested + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | row (panel > row) #f8fafc | 6.01 | text 4.5 | pass |
+| danger text on its own tint | `danger` #be123c | surface-solid + danger-bg #fff1f2 | 5.72 | text 4.5 | pass |
+| danger text without tint | `danger` #be123c | dialog #ffffff | 6.29 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | bg + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface + surface-nested + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on success notice or flagged row | `text` #0f172a | surface-solid + success-bg #ecfdf5 | 16.95 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | bg + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface + surface-nested + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on warning notice or flagged row | `text` #0f172a | surface-solid + warning-bg #fffbeb | 17.22 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | bg + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface + surface-nested + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on danger notice or flagged row | `text` #0f172a | surface-solid + danger-bg #fff1f2 | 16.25 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | bg + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface + surface-nested + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Body text on info notice or flagged row | `text` #0f172a | surface-solid + info-bg #eff6ff | 16.40 | text 4.5 | pass |
+| Highlight (mark) | `mark-text` #0f172a | mark-bg #fde68a | 14.33 | text 4.5 | pass |
+| Label on primary button, pressed button and skip link | `primary-text` #ffffff | primary #1d4ed8 | 6.70 | text 4.5 | pass |
+| Label on primary button when hovered | `primary-text` #ffffff | primary-hover #1e3a8a | 10.36 | text 4.5 | pass |
+| Control border (strong) | `border-strong` #64748b | page #f1f5f9 | 4.34 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | panel #ffffff | 4.76 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | row (panel > row) #f8fafc | 4.55 | UI 3 | pass |
+| Control border (strong) | `border-strong` #64748b | dialog #ffffff | 4.76 | UI 3 | pass |
+| Field border against its fill | `border-strong` #64748b | field in row #ffffff | 4.76 | UI 3 | pass |
+| Field border against its fill | `border-strong` #64748b | dialog field #ffffff | 4.76 | UI 3 | pass |
+| Secondary button border | `primary` #1d4ed8 | panel #ffffff | 6.70 | UI 3 | pass |
+| Secondary button border | `primary` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Invalid field border | `danger` #be123c | field in row #ffffff | 6.29 | UI 3 | pass |
+| Semantic border or marker: success | `success` #047857 | row (panel > row) #f8fafc | 5.24 | UI 3 | pass |
+| Semantic border or marker: success | `success` #047857 | dialog #ffffff | 5.48 | UI 3 | pass |
+| Semantic border or marker: warning | `warning` #b45309 | row (panel > row) #f8fafc | 4.80 | UI 3 | pass |
+| Semantic border or marker: warning | `warning` #b45309 | dialog #ffffff | 5.02 | UI 3 | pass |
+| Semantic border or marker: danger | `danger` #be123c | row (panel > row) #f8fafc | 6.01 | UI 3 | pass |
+| Semantic border or marker: danger | `danger` #be123c | dialog #ffffff | 6.29 | UI 3 | pass |
+| Semantic border or marker: info | `info` #1e40af | row (panel > row) #f8fafc | 8.34 | UI 3 | pass |
+| Semantic border or marker: info | `info` #1e40af | dialog #ffffff | 8.72 | UI 3 | pass |
+| Accent (checkbox, spinner, strong change) | `accent` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Brand mark (orange, decoration with no text) | `orange` #ea580c | header (start) #0b132b | 5.16 | UI 3 | pass |
+| Emblem icon (white shield on the cyan end of its gradient) | `primary-text` #ffffff | cyan #0891b2 | 3.68 | UI 3 | pass |
+| Header pill border | `cyan-bright` #22d3ee | header (end) #132247 | 8.62 | UI 3 | pass |
+| Focus ring against the page | `focus` #1d4ed8 | page #f1f5f9 | 6.12 | UI 3 | pass |
+| Focus ring against a panel | `focus` #1d4ed8 | panel #ffffff | 6.70 | UI 3 | pass |
+| Focus ring against a row | `focus` #1d4ed8 | row (panel > row) #f8fafc | 6.41 | UI 3 | pass |
+| Focus ring against a dialog | `focus` #1d4ed8 | dialog #ffffff | 6.70 | UI 3 | pass |
+| Focus ring against its halo | `focus` #1d4ed8 | focus-halo #ffffff | 6.70 | UI 3 | pass |
+| Subtle border (decorative) | `border` #dbe3ef | row (panel > row) #f8fafc | 1.24 | info | info |
+| Subtle border (decorative) | `border` #dbe3ef | dialog #ffffff | 1.29 | info | info |
 
 <!-- contrast:end -->
 

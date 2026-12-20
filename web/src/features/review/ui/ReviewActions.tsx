@@ -2,6 +2,7 @@ import { memo, useId, useState } from "react";
 import {
   ACTION_LABEL,
   DECISION_LABEL,
+  FINDING_DECISION_LABEL,
   type ItemKind,
   type ReviewAction,
   type ReviewDecision,
@@ -14,15 +15,98 @@ export type DispatchReview = (action: ReviewAction) => void;
 const NOUN: Record<ItemKind, string> = { finding: "problema", testCase: "caso de prueba" };
 const ID_PREFIX: Record<ItemKind, string> = { finding: "finding", testCase: "test-case" };
 
-/** Review state as text (never color alone). The hidden prefix gives the screen reader context. */
-export function DecisionChip({ decision, base }: { readonly decision: ReviewDecision; readonly base: string }) {
+/**
+ * Review state as text (never color alone). The hidden prefix gives the screen reader context. A problem reads
+ * "Descartado", not "Rechazado" (CH-55).
+ */
+export function DecisionChip({
+  decision,
+  base,
+  kind = "testCase",
+}: {
+  readonly decision: ReviewDecision;
+  readonly base: string;
+  readonly kind?: ItemKind;
+}) {
   return (
     <span className={`chip chip-${decision}`} data-test-id={testId(base, "status")}>
       <span className="sr-only">Estado: </span>
-      {DECISION_LABEL[decision]}
+      {(kind === "finding" ? FINDING_DECISION_LABEL : DECISION_LABEL)[decision]}
     </span>
   );
 }
+
+interface FindingActionsProps {
+  readonly itemId: string;
+  readonly decision: ReviewDecision;
+  readonly hasComment: boolean;
+  readonly commentOpen: boolean;
+  readonly commentBoxId: string;
+  /** The question "Comentar" leads to, or `null` when the problem has none and the comment opens in the row. */
+  readonly questionId: string | null;
+  readonly onToggleComment: () => void;
+  readonly onGoToQuestion: (questionId: string) => void;
+  readonly onReview: DispatchReview;
+}
+
+/**
+ * The actions of a problem (CH-50..CH-52). There is no "Aprobar": a problem is commented or discarded.
+ * "Rechazar" discards it and its question in one step. "Comentar" leads to the question of the problem and,
+ * only when it has none (a minor problem), opens the comment in the row. "Deshacer" appears only for an
+ * approved problem that an older file carried.
+ */
+export const FindingActions = memo(function FindingActions({
+  itemId,
+  decision,
+  hasComment,
+  commentOpen,
+  commentBoxId,
+  questionId,
+  onToggleComment,
+  onGoToQuestion,
+  onReview,
+}: FindingActionsProps) {
+  const base = testId(ID_PREFIX.finding, itemId);
+  const toQuestion = questionId !== null;
+  return (
+    <div className="row-buttons" role="group" aria-label={`Revisión de problema ${itemId}`}>
+      <button
+        type="button"
+        className="button button-small button-secondary"
+        aria-label={`Rechazar problema ${itemId}`}
+        data-test-id={testId(base, "reject")}
+        onClick={() => onReview({ type: "set_decision", kind: "finding", id: itemId, decision: "rejected" })}
+      >
+        Rechazar
+      </button>
+      {decision === "approved" ? (
+        <button
+          type="button"
+          className="button button-small button-link"
+          aria-label={`Deshacer la decisión sobre problema ${itemId}`}
+          data-test-id={testId(base, "undo")}
+          onClick={() => onReview({ type: "set_decision", kind: "finding", id: itemId, decision: "pending" })}
+        >
+          {ACTION_LABEL.undo}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="button button-small button-link"
+        {...(toQuestion ? {} : { "aria-expanded": commentOpen, "aria-controls": commentBoxId })}
+        aria-label={
+          toQuestion
+            ? `Comentar problema ${itemId}: ir a su pregunta ${questionId}`
+            : `${commentOpen ? "Ocultar el comentario" : hasComment ? "Ver el comentario" : "Comentar"} sobre problema ${itemId}`
+        }
+        data-test-id={testId(base, "comment-toggle")}
+        onClick={() => (questionId === null ? onToggleComment() : onGoToQuestion(questionId))}
+      >
+        {toQuestion ? "Comentar" : commentOpen ? "Ocultar comentario" : hasComment ? "Ver comentario" : "Comentar"}
+      </button>
+    </div>
+  );
+});
 
 interface DecisionActionsProps {
   readonly kind: ItemKind;
@@ -195,12 +279,18 @@ interface BulkToolbarProps {
   readonly onSelectVisible: () => void;
   readonly onClearSelection: () => void;
   readonly onApply: (decision: ReviewDecision, ids: readonly string[]) => void;
+  /** Problems: there is no approval, the only bulk action discards the selection and its questions (CH-50, CH-52). */
+  readonly discardOnly?: boolean;
 }
 
 const BULK_BUTTONS: readonly { decision: ReviewDecision; label: string; suffix: string }[] = [
   { decision: "approved", label: "Aprobar selección", suffix: "approve" },
   { decision: "rejected", label: "Rechazar selección", suffix: "reject" },
   { decision: "pending", label: "Volver a pendiente", suffix: "pending" },
+];
+
+const DISCARD_BUTTONS: readonly { decision: ReviewDecision; label: string; suffix: string }[] = [
+  { decision: "rejected", label: "Rechazar selección", suffix: "reject" },
 ];
 
 const DECISION_PHRASE: Record<ReviewDecision, string> = {
@@ -221,6 +311,7 @@ export function BulkToolbar({
   onSelectVisible,
   onClearSelection,
   onApply,
+  discardOnly = false,
 }: BulkToolbarProps) {
   const hintId = useId();
   const [asking, setAsking] = useState<ReviewDecision | null>(null);
@@ -249,7 +340,7 @@ export function BulkToolbar({
         >
           Limpiar selección
         </button>
-        {BULK_BUTTONS.map((button) => (
+        {(discardOnly ? DISCARD_BUTTONS : BULK_BUTTONS).map((button) => (
           <button
             key={button.decision}
             type="button"
@@ -275,7 +366,11 @@ export function BulkToolbar({
       {asking === null ? null : (
         <ConfirmDialog
           title="Confirmar acción sobre varios"
-          description={`Se marcarán ${effective.length} ${noun} como ${DECISION_PHRASE[asking]}. Solo cambia la selección.`}
+          description={
+            discardOnly
+              ? `Se descartarán ${effective.length} ${noun} y sus preguntas. Podrá restaurarlos desde «Descartados». Solo cambia la selección.`
+              : `Se marcarán ${effective.length} ${noun} como ${DECISION_PHRASE[asking]}. Solo cambia la selección.`
+          }
           confirmLabel={`Confirmar (${effective.length})`}
           testIdPrefix={`${idPrefix}-bulk-confirm`}
           onCancel={() => setAsking(null)}

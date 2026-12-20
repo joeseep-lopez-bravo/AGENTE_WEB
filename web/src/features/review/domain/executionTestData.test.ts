@@ -114,10 +114,11 @@ describe("validateExecutionTestData: the rules of the run dialog (X-86)", () => 
 
 describe("export with the test data (X-84, X-85, AC-X53, AC-X54)", () => {
   it("is byte-identical to the previous output when the data are not asked for, absent, empty or all invalid (regression)", () => {
-    // The hashes are those of the exporter BEFORE this feature existed, for this exact input.
+    // The hashes are those of the exporter BEFORE the test data existed, for this exact input. The Markdown ones were
+    // renewed once on purpose for CH-55: the problems line of the summary says "descartados" and omits "aprobados" at zero.
     const expected = {
-      full: { json: "499b017039f59510735e5247682014d41308bbd217fe3facb28f0606956c2499", md: "f4865a84f905490080a3c7b856b86a80e548050f1fdec4d662f67a691a824cb9" },
-      approved_test_cases: { json: "a9342648927b85463ce30124f53cf5657d857fdc5c3beea92ae62bb4a006be74", md: "811424105ffa6fc6778dbf034bd75d131523324614128b2502e999d84726c584" },
+      full: { json: "499b017039f59510735e5247682014d41308bbd217fe3facb28f0606956c2499", md: "fe4da76f13f90a7b86d3c8d9825ad6947676176d1a491742b270a18d8b5470b1" },
+      approved_test_cases: { json: "a9342648927b85463ce30124f53cf5657d857fdc5c3beea92ae62bb4a006be74", md: "8386654d89739270190e57bc904bed85b616ea686a36c5b969f336194750c1cf" },
     } as const;
     for (const scope of ["full", "approved_test_cases"] as const) {
       for (const data of [undefined, [], [{ name: "Mal Nombre", value: "x" }]]) {

@@ -52,6 +52,17 @@ export const QUESTION_STATUS_LABEL: Readonly<Record<QuestionStatus, string>> = {
   pending: "Pendiente",
   answered: "Respondida",
   not_applicable: "No aplica",
+  discarded: "Descartada",
+};
+
+/**
+ * Decision labels of a problem (CH-50, CH-55): a problem is discarded or pending. "Aprobado" exists only for an
+ * older file that carries an approved problem; the interface never produces it.
+ */
+export const FINDING_DECISION_LABEL: Readonly<Record<ReviewDecision, string>> = {
+  pending: "Pendiente",
+  approved: "Aprobado",
+  rejected: "Descartado",
 };
 
 /** Kind label of a blocker or major finding that carries no question and is resolved in the Questions tab (CH-44). */

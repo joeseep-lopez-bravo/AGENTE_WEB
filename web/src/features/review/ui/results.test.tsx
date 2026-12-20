@@ -158,10 +158,11 @@ describe("results: problems view (W-10)", () => {
     await user.selectOptions(screen.getByTestId("finding-filter-category"), "ambiguity");
     expect(screen.getByTestId("findings-visible-count")).toHaveTextContent("Mostrando 2 de 4");
 
-    await user.click(screen.getByTestId("finding-f-002-approve"));
-    await user.selectOptions(screen.getByTestId("finding-filter-state"), "approved");
-    expect(screen.getByTestId("findings-visible-count")).toHaveTextContent("Mostrando 1 de 4");
-    expect(screen.getByTestId("finding-f-002")).toBeInTheDocument();
+    // A problem is discarded, not approved (CH-50): it leaves the list, and the state filter keeps the pending ones.
+    await user.click(screen.getByTestId("finding-f-002-reject"));
+    expect(screen.queryByTestId("finding-f-002")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByTestId("finding-filter-state"), "pending");
+    expect(screen.getByTestId("findings-visible-count")).toHaveTextContent("Mostrando 1 de 3");
   });
 });
 
@@ -230,44 +231,46 @@ describe("results: review decisions (W-16, AC-W7)", () => {
       expect(status(`finding-${id}-status`)).toBe("Estado: Pendiente");
     }
 
-    await user.click(screen.getByTestId("finding-f-001-approve"));
+    await user.click(screen.getByTestId("finding-f-001-reject"));
     await openTab(user, "test-cases");
     await user.click(screen.getByTestId("test-case-tc-003-reject"));
 
-    expect(status("finding-f-001-status")).toBe("Estado: Aprobado");
+    // A discarded problem leaves its list (CH-52): it is not shown as "Rechazado" in the row any more.
+    expect(screen.queryByTestId("finding-f-001-status")).not.toBeInTheDocument();
     expect(status("test-case-tc-003-status")).toBe("Estado: Rechazado");
     expect(status("finding-f-002-status")).toBe("Estado: Pendiente");
     expect(status("test-case-tc-004-status")).toBe("Estado: Pendiente");
     expect(screen.getByTestId("review-progress")).toHaveTextContent("2 de 22 revisados");
-    // Nothing else moved: same counts, no answers, still a proposal.
-    expect(screen.getByTestId("count-problems")).toHaveTextContent("5 Problemas");
-    expect(screen.getByTestId("count-questions")).toHaveTextContent("8 Preguntas");
+    // Nothing else moved: no answers, still a proposal. The discarded problem and its question leave the counters.
+    expect(screen.getByTestId("count-problems")).toHaveTextContent("4 Problemas");
+    expect(screen.getByTestId("count-questions")).toHaveTextContent("7 Preguntas");
     expect(screen.getByTestId("proposal-label")).toBeInTheDocument();
     expect(screen.getByTestId("live-region")).toHaveTextContent("TC-003: Rechazado. 2 de 22 revisados.");
   });
 
-  it("W-16: approve and reject are one click each, show their state in text and aria-pressed, and Undo returns to pending", async () => {
+  it("W-16: approve and reject are one click each, show their state in text and aria-pressed, and Undo returns to pending (test cases; a problem is only discarded, CH-50)", async () => {
     const harness = renderApp();
     await runToCases(harness);
     const { user } = harness;
-    const approve = screen.getByTestId("finding-f-001-approve");
-    const reject = screen.getByTestId("finding-f-001-reject");
+    await openTab(user, "test-cases");
+    const approve = screen.getByTestId("test-case-tc-001-approve");
+    const reject = screen.getByTestId("test-case-tc-001-reject");
 
     expect(approve).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByTestId("finding-f-001-undo")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("test-case-tc-001-undo")).not.toBeInTheDocument();
 
     await user.click(approve);
     expect(approve).toHaveAttribute("aria-pressed", "true");
     expect(reject).toHaveAttribute("aria-pressed", "false");
-    expect(status("finding-f-001-status")).toBe("Estado: Aprobado");
+    expect(status("test-case-tc-001-status")).toBe("Estado: Aprobado");
 
     await user.click(reject);
-    expect(status("finding-f-001-status")).toBe("Estado: Rechazado");
+    expect(status("test-case-tc-001-status")).toBe("Estado: Rechazado");
     expect(approve).toHaveAttribute("aria-pressed", "false");
 
-    await user.click(screen.getByTestId("finding-f-001-undo"));
-    expect(status("finding-f-001-status")).toBe("Estado: Pendiente");
-    expect(screen.queryByTestId("finding-f-001-undo")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("test-case-tc-001-undo"));
+    expect(status("test-case-tc-001-status")).toBe("Estado: Pendiente");
+    expect(screen.queryByTestId("test-case-tc-001-undo")).not.toBeInTheDocument();
     expect(screen.getByTestId("review-progress")).toHaveTextContent("0 de 22 revisados");
   });
 
@@ -321,16 +324,17 @@ describe("results: select several (W-17, AC-W8)", () => {
     await user.click(screen.getByTestId("finding-f-003-select"));
     expect(screen.getByTestId("findings-selected-count")).toHaveTextContent("2 seleccionados de 5 visibles");
 
-    await user.click(screen.getByTestId("findings-bulk-approve"));
+    await user.click(screen.getByTestId("findings-bulk-reject"));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("2 problemas");
-    expect(dialog).toHaveTextContent("aprobados");
+    expect(dialog).toHaveTextContent("descartarán");
     expect(status("finding-f-001-status")).toBe("Estado: Pendiente");
 
     await user.click(screen.getByTestId("findings-bulk-confirm-confirm"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(status("finding-f-001-status")).toBe("Estado: Aprobado");
-    expect(status("finding-f-003-status")).toBe("Estado: Aprobado");
+    // The discarded problems leave the list (CH-52); the others do not change.
+    expect(screen.queryByTestId("finding-f-001")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("finding-f-003")).not.toBeInTheDocument();
     expect(status("finding-f-002-status")).toBe("Estado: Pendiente");
     expect(status("finding-f-004-status")).toBe("Estado: Pendiente");
     expect(screen.getByTestId("findings-selected-count")).toHaveTextContent("0 seleccionados");
@@ -357,7 +361,10 @@ describe("results: select several (W-17, AC-W8)", () => {
     const harness = renderApp();
     await runToCases(harness);
     await harness.user.click(screen.getByTestId("findings-select-mode"));
-    for (const id of ["findings-bulk-approve", "findings-bulk-reject", "findings-bulk-pending"]) {
+    // CH-50: a problem has no approval, neither one by one nor in bulk; the only bulk action is to discard.
+    expect(screen.queryByTestId("findings-bulk-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("findings-bulk-pending")).not.toBeInTheDocument();
+    for (const id of ["findings-bulk-reject"]) {
       const button = screen.getByTestId(id);
       expect(button).toHaveAttribute("aria-disabled", "true");
       await harness.user.click(button);
@@ -406,7 +413,7 @@ describe("results: select several (W-17, AC-W8)", () => {
     const { user } = harness;
     await user.click(screen.getByTestId("findings-select-mode"));
     await user.click(screen.getByTestId("finding-f-001-select"));
-    await user.click(screen.getByTestId("findings-bulk-approve"));
+    await user.click(screen.getByTestId("findings-bulk-reject"));
 
     const cancel = screen.getByTestId("findings-bulk-confirm-cancel");
     const confirm = screen.getByTestId("findings-bulk-confirm-confirm");

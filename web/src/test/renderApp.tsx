@@ -154,12 +154,17 @@ export async function proposeImprovement(harness: AppHarness, answers: Readonly<
 }
 
 /**
- * From an analysis of the discount example: every question answered, including the three problems without a question
- * (CH-44), the assumption confirmed, the improved story proposed and those three problems also rejected as not a problem.
- * The closure is then ready to confirm.
+ * From an analysis of the discount example: the three problems without a question (CH-44) discarded first, every other
+ * question answered, the assumption confirmed and the improved story proposed. The closure is then ready to confirm.
  */
 export async function reachReadyToClose(harness: AppHarness): Promise<void> {
   const { user } = harness;
+  // F-003..F-005 are discarded BEFORE the improvement: discarding a problem discards its question too (CH-52), and that
+  // changes what the improvement is built from, so doing it afterwards would make the proposal out of date (CH-53).
+  await openTab(user, "problems");
+  for (const id of ["f-003", "f-004", "f-005"]) {
+    await user.click(screen.getByTestId(`finding-${id}-reject`));
+  }
   await openTab(user, "questions");
   await user.click(screen.getByTestId("assumption-a-001-confirm"));
   await proposeImprovement(harness, {
@@ -168,12 +173,6 @@ export async function reachReadyToClose(harness: AppHarness): Promise<void> {
     "q-003": "Ninguna.",
     "q-004": "El subtotal.",
     "q-005": "Los cupones.",
-    "q-f-003": "Se corrige el criterio.",
-    "q-f-004": "Se define la regla.",
-    "q-f-005": "Se aclara el texto.",
   });
   await openTab(user, "problems");
-  for (const id of ["f-003", "f-004", "f-005"]) {
-    await user.click(screen.getByTestId(`finding-${id}-reject`));
-  }
 }
