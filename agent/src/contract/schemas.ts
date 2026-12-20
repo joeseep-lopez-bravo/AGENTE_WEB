@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { MAX_ASKED_QUESTIONS, MAX_ASKED_QUESTION_LENGTH, MAX_ROUND } from "./rounds.js";
 
-export const CONTRACT_VERSION = "0.5.0" as const;
+export const CONTRACT_VERSION = "0.6.0" as const;
 /**
  * Responses written under earlier versions (stored results, fixtures, exported files) stay readable: v0.3.0 only
- * added optional fields, v0.4.0 added the execution operations and v0.5.0 replaces them with the adaptive loop
- * (`decideNextAction`) and its run shapes. The review, improve and verify shapes did not change.
+ * added optional fields, v0.4.0 added the execution operations, v0.5.0 replaces them with the adaptive loop
+ * (`decideNextAction`) and its run shapes, and v0.6.0 adds the two-stage case design (coverage items, `coverageItemId`
+ * and `riskLevel` on a case, and the knowledge and coverage summary in `meta`), all optional. The review, improve and
+ * verify shapes did not change.
  */
-export const SUPPORTED_CONTRACT_VERSIONS = ["0.2.0", "0.3.0", "0.4.0", CONTRACT_VERSION] as const;
+export const SUPPORTED_CONTRACT_VERSIONS = ["0.2.0", "0.3.0", "0.4.0", "0.5.0", CONTRACT_VERSION] as const;
 const ContractVersionSchema = z.enum(SUPPORTED_CONTRACT_VERSIONS);
 
 export const REVIEW_MODES = ["full", "analysis", "cases"] as const;
@@ -188,6 +190,8 @@ export const TEST_TECHNIQUES = [
   "exploratory",
 ] as const;
 
+export const TEST_RISK_LEVELS = ["high", "medium", "low"] as const;
+
 export const TestCaseSchema = z
   .strictObject({
     id: z.string().regex(/^TC-\d{3,}$/),
@@ -207,6 +211,10 @@ export const TestCaseSchema = z
     /** Only the `cases` mode sets these (CH-24). */
     provisional: z.boolean().optional(),
     dependsOn: z.array(z.string().regex(/^[QFA]-\d{3,}$/)).optional(),
+    /** The coverage item this case covers (K-06, v0.6.0). The two-stage design writes exactly one case per item. */
+    coverageItemId: z.string().regex(/^CI-\d{3,}$/).optional(),
+    /** The risk of the coverage item the case comes from (v0.6.0). */
+    riskLevel: z.enum(TEST_RISK_LEVELS).optional(),
   })
   .superRefine((testCase, ctx) => {
     const hasDependencies = (testCase.dependsOn?.length ?? 0) > 0;
@@ -238,6 +246,41 @@ export const CoverageGapSchema = z.strictObject({
   reason: text,
 });
 
+export const COVERAGE_ITEM_KINDS = [
+  "main_flow",
+  "acceptance",
+  "partition",
+  "boundary",
+  "decision_rule",
+  "transition",
+  "negative",
+] as const;
+
+/**
+ * Something a test must cover (K-05): the result of the test analysis, before any case is written. `group` is optional
+ * and only meaningful for `boundary` items: the items of one limit share the same `group` text (for example
+ * "age >= 18"), and each group must have at least two items, the two sides of the boundary.
+ */
+export const CoverageItemSchema = z.strictObject({
+  id: z.string().regex(/^CI-\d{3,}$/),
+  sourceRefs: z.array(SourceRefSchema).min(1),
+  technique: z.enum(TEST_TECHNIQUES),
+  kind: z.enum(COVERAGE_ITEM_KINDS),
+  description: text,
+  risk: z.enum(TEST_RISK_LEVELS),
+  group: text.max(80).optional(),
+});
+
+/** What the two-stage design records in `meta` (v0.6.0): which knowledge it used and how complete the coverage is. */
+export const CoverageSummarySchema = z.strictObject({
+  items: z.number().int().min(0),
+  covered: z.number().int().min(0),
+  mainFlowCovered: z.boolean(),
+  /** `partial` when a validator still failed after its one targeted repair: the response says which checks. */
+  status: z.enum(["complete", "partial"]),
+  failedChecks: z.array(text).optional(),
+});
+
 export const ERROR_CODES = [
   "input_invalid",
   "ica_auth_failed",
@@ -258,6 +301,20 @@ export const ResponseMetaSchema = z.strictObject({
       promptTokens: z.number().int().nonnegative(),
       completionTokens: z.number().int().nonnegative(),
       totalTokens: z.number().int().nonnegative(),
+    })
+    .optional(),
+  /** The version of the knowledge pack the call used (K-10). Absent when no knowledge was placed in the prompt. */
+  knowledgeVersion: text.optional(),
+  /** The ids of the knowledge modules that were placed in the prompt, in order. */
+  knowledgeModules: z.array(text).optional(),
+  /** The coverage items of the test analysis, in canonical order. */
+  coverageItems: z.array(CoverageItemSchema).optional(),
+  coverage: CoverageSummarySchema.optional(),
+  /** How the call was sampled. `temperatureRejected` means ICA refused the parameter and the call ran without it. */
+  sampling: z
+    .strictObject({
+      temperature: z.number().min(0).max(2).optional(),
+      temperatureRejected: z.boolean().optional(),
     })
     .optional(),
 });
@@ -344,6 +401,7 @@ export type Finding = z.infer<typeof FindingSchema>;
 export type Question = z.infer<typeof QuestionSchema>;
 export type Assumption = z.infer<typeof AssumptionSchema>;
 export type TestCase = z.infer<typeof TestCaseSchema>;
+export type TestTechnique = (typeof TEST_TECHNIQUES)[number];
 export type ReviewResponse = z.infer<typeof ReviewResponseSchema>;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type CompletedResponse = z.infer<typeof CompletedResponseSchema>;
@@ -355,3 +413,7 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswerSchema>;
 export type AssumptionDecision = z.infer<typeof AssumptionDecisionSchema>;
 export type OpenItem = z.infer<typeof OpenItemSchema>;
 export type CasesInput = z.infer<typeof CasesInputSchema>;
+export type CoverageItem = z.infer<typeof CoverageItemSchema>;
+export type CoverageGap = z.infer<typeof CoverageGapSchema>;
+export type CoverageItemKind = (typeof COVERAGE_ITEM_KINDS)[number];
+export type CoverageSummary = z.infer<typeof CoverageSummarySchema>;

@@ -93,9 +93,72 @@ Cómo leer la salida: una fila por historia y ronda.
 
 El resumen lista las historias que llegaron a una ronda con nada abierto en 3 rondas o menos (objetivo provisional: 80 % o más), dentro del máximo, y las que nunca. La salida completa se guarda en `evaluations/converge-<modelo>-<hora>.json`.
 
+## Diseño de casos en dos etapas y conocimiento ISTQB
+
+Requisitos: [docs/features/qa-agent-istqb/requirements.es.md](../docs/features/qa-agent-istqb/requirements.es.md) (K-01 a K-13). Un mismo texto daba 3 casos una vez y 7 otra, y los casos no siempre eran coherentes con la historia (una historia de inicio de sesión debe tener siempre su caso de inicio de sesión). El modo `cases` ya no escribe los casos en una sola llamada: separa **qué hay que cubrir** de **cómo se prueba**, y revisa cada paso con código, no con el modelo.
+
+```
+historia cerrada ── router ──► Etapa 1: análisis de pruebas ──► validadores ──(una reparación dirigida)──┐
+ (casesInput)    (conocimiento)   coverageItems CI-001…, brechas, supuestos                               │
+                                                                                                         ▼
+                       respuesta `cases` ◄── validadores ◄── Etapa 2: diseño: UN caso por ítem ◄── router
+                       (meta.coverage)        (una reparación dirigida)     coverageItemId obligatorio
+```
+
+- **Etapa 1, `analyzeTestConditions`** (también es una operación pública, con la misma puerta, validación de modelo, reparación y envoltura `completed | failed | blocked`). Devuelve ítems de cobertura `{id: "CI-001", sourceRefs, technique, kind, description, risk}` con `kind` en `main_flow | acceptance | partition | boundary | decision_rule | transition | negative`, brechas y supuestos. El prompt pide **exactamente un** ítem `main_flow` (la intención principal de la historia), **al menos uno por criterio** y los mínimos de cada técnica, y nunca inventar reglas.
+- **Etapa 2** escribe **exactamente un caso por ítem**, con `coverageItemId` obligatorio, la técnica del ítem y `sourceRefs` dentro de los del ítem. Conserva las reglas de siempre (atómico, resultado esperado explícito, datos concretos, supuestos, casos provisionales si la historia no está cerrada) y reutiliza la validación del modo `cases` de una sola llamada.
+- **Orden canónico** (K-08): el código ordena los ítems por fuente (la historia, luego los criterios en su orden) y por tipo, y los **renumera** `CI-001…`; los casos siguen el orden de los ítems y se numeran `TC-001…`. Los mismos ítems dan los mismos ids, y **el número de casos es el número de ítems**.
+- **Modos que no cambian.** `full` es idéntico (su prompt sigue fijado por sha256) y no envía temperatura. `analysis` (K-09) mantiene su salida; solo añade a su prompt los módulos `static-review` y `acceptance-criteria` y pide comprobar que la historia tiene una intención principal identificable y que cada criterio es comprobable tal como está escrito. La llamada única de `cases` sigue disponible con `casesPipeline: "single"` (la usan sus pruebas).
+
+### El router de conocimiento (K-04)
+
+[`src/knowledge/router.ts`](./src/knowledge/router.ts) es una función **pura y determinista** de la historia y del propósito (`analysis`, `test_analysis`, `design`). Lee las palabras del título, la historia, los criterios y el contexto, en español e inglés y sin tildes:
+
+| Señal en el texto | Módulos que suma |
+| --- | --- |
+| Umbrales, rangos, fechas, longitudes, porcentajes, importes («al menos», «máximo», «de 8 a 20 caracteres», «30 minutos», «at most») | `boundary-value-analysis` y `equivalence-partitioning` |
+| Varias condiciones que deciden juntas («si … y …», cupones, niveles, «no puede combinarse») | `decision-table` |
+| Estados, eventos, transiciones («activo/inactivo», «bloqueada», «reservado», «tras», «una vez») | `state-transition` |
+| Autenticación, autorización, archivos, manejo de entradas | `experience-based` (pensamiento negativo y de seguridad) |
+| Rendimiento, accesibilidad, seguridad, compatibilidad, «en menos de 2 segundos» | `non-functional` |
+| Siempre (análisis de pruebas) | `process-and-traceability`, `acceptance-criteria`, `test-case-quality` (+ `risk-based-prioritization`, porque cada ítem lleva un riesgo) |
+
+Para `analysis` solo `static-review` y `acceptance-criteria`; para `design`, `test-case-quality` más los módulos de las técnicas de los ítems elegidos. Con un **presupuesto de 6.000 tokens estimados** por llamada, descarta primero lo menos relevante y lo anota en `dropped`; devuelve el motivo de cada módulo elegido. Es léxico: se puede equivocar en ambos sentidos (un falso positivo cuesta tokens; un falso negativo, un módulo que el modelo no vio). La lista de módulos es un parámetro (`deps.knowledgeModules`), por defecto el paquete real de [`src/knowledge/modules/`](./src/knowledge/modules).
+
+### Validadores y resultado `partial` (K-07)
+
+[`src/design/validators.ts`](./src/design/validators.ts) son funciones puras que devuelven **comprobaciones fallidas estructuradas**:
+
+| Nivel | Comprobación |
+| --- | --- |
+| Ítems | falta el `main_flow` · cada criterio tiene ítem o brecha · cada frontera (`boundary`) lleva un `group` y viene en **pares** (los dos lados del límite; el `group` es el mismo texto en ambos) · mínimos por técnica (2 para partición, frontera, tabla de decisión y transiciones) · cantidad entre un ítem por criterio comprobable y `4 × criterios + 3` (**tope provisional**, a calibrar con el conjunto de oro) · ids únicos |
+| Casos | un caso por ítem · ningún caso huérfano · misma técnica que el ítem · `sourceRefs` dentro de los del ítem · ids únicos |
+
+Si falla algo que el modelo puede arreglar, hace **UNA reparación dirigida por etapa**: una llamada extra que lista **solo** las comprobaciones fallidas y pide **solo lo que falta** (los ítems o casos que ya existen no se repiten ni cambian de id). Lo que el código arregla solo, sin preguntar (un id duplicado, un segundo `main_flow`, un caso huérfano o repetido), no gasta una llamada. Si tras la reparación sigue fallando, la respuesta es `completed` con `meta.coverage.status: "partial"` y `failedChecks` con cada comprobación: **nunca en silencio y nunca lanza**. Un criterio que ningún caso alcanza se declara como brecha, para que la respuesta no afirme cobertura que no tiene. Si una etapa falla tras su reparación normal, devuelve la envoltura `failed` habitual, y su mensaje nombra la etapa («stage 1» o «stage 2»). El contrato 0.6.0 (aditivo) añade `coverageItems`, `coverageItemId`, `riskLevel` y, en `meta`, `knowledgeVersion`, `knowledgeModules`, `coverageItems`, `coverage {items, covered, mainFlowCovered, status}` y `sampling`.
+
+### Muestreo (K-08)
+
+Las dos etapas piden `temperature: 0.2` (constante; `QA_AGENT_TEMPERATURE=off` la apaga y un número de 0 a 2 la cambia). Si ICA responde 400 o 422 y su detalle nombra la temperatura, la llamada se repite **una vez** sin ella, `meta.sampling.temperatureRejected` queda en `true` y el proceso recuerda que ese modelo la rechaza (las llamadas siguientes ni la envían). Es la pregunta abierta 1 de los requisitos: se sabrá en la primera ejecución real.
+
+### Comparar antes y después: `--mode cases` (K-13, AC-K8)
+
+```bash
+cd agent
+export ICA_API_KEY=...
+npm run evaluate -- --mode cases --runs 3 --concurrency 3                        # el agente nuevo (dos etapas)
+npm run evaluate -- --mode cases --runs 3 --concurrency 3 --cases-pipeline single   # la llamada única de antes, en el mismo código
+npm run score -- evaluations/<archivo>.json
+```
+
+Por cada historia hace un análisis y después los casos con una **clausura neutra** (como `npm run converge`: cada pregunta con la misma respuesta fija, supuestos confirmados, nada abierto). El archivo guarda, por corrida, la respuesta de los casos y la del análisis, y `npm run score` califica la revisión (defectos, bloqueantes, veredicto) con el análisis y los casos (técnicas, cobertura, brechas, tope) con la respuesta de los casos, con las claves de `golden/` de siempre. **Antes de integrar** corre las dos líneas (una con `--cases-pipeline single`, otra con el valor por defecto) y guarda ambos archivos; el modo por defecto (`full`) no cambia. Este paquete no trae herramientas de informe ni de comparación nuevas: se comparan las dos salidas de `score`.
+
+### Costo
+
+Medido con el paquete real de 11 módulos (≈ 5.080 tokens en total) y una historia de 5 criterios (`loan-eligibility`, 11 ítems), con ≈ 4 caracteres por token: la llamada única de antes enviaba ≈ **1.700 tokens** de entrada; las dos etapas envían ≈ **8.700** (etapa 1 ≈ 4.800 con ≈ 3.200 de conocimiento; etapa 2 ≈ 3.900 con ≈ 1.300), es decir **≈ +7.000 tokens de entrada por solicitud de casos (≈ 5 veces)**, más las llamadas de reparación si hacen falta (cada una reenvía la conversación de su etapa). La salida cambia poco por caso, pero ahora hay un ítem por caso, así que el número de casos es el de ítems (la historia de ejemplo da ≈ 11 casos). El prompt del análisis (`analysis`) sube ≈ 900 tokens con los dos módulos de K-09. Todo está por debajo del presupuesto de 6.000 tokens por llamada. Son estimaciones por longitud, no tokens facturados: el costo real se mide con `meta.usage` de la primera ejecución con ICA, que suma todas las llamadas.
+
 ## El contrato
 
-Fuente de verdad: [`src/contract/schemas.ts`](./src/contract/schemas.ts) (y `chain.ts`, `closure.ts`, `rounds.ts`, `execution.ts`, `run.ts`). Versión **0.5.0**: reemplaza las operaciones de ejecución web de la 0.4.0 (`planExecution`, `healStep`) por el bucle adaptativo (`decideNextAction`) y cambia las formas de la ejecución (traza en lugar de pasos y reparaciones); esas formas son internas de este repositorio. Las operaciones de revisión no cambiaron: toda solicitud, ejemplo y respuesta de la 0.2.0, la 0.3.0 y la 0.4.0 sigue validando (también los archivos de casos exportados con esas versiones).
+Fuente de verdad: [`src/contract/schemas.ts`](./src/contract/schemas.ts) (y `chain.ts`, `closure.ts`, `rounds.ts`, `execution.ts`, `run.ts`). Versión **0.6.0** (aditiva: ítems de cobertura, `coverageItemId`, `riskLevel` y los campos de `meta` del diseño en dos etapas; la 0.5.0 sigue siendo aceptada). La 0.5.0 reemplazó las operaciones de ejecución web de la 0.4.0 (`planExecution`, `healStep`) por el bucle adaptativo (`decideNextAction`) y cambia las formas de la ejecución (traza en lugar de pasos y reparaciones); esas formas son internas de este repositorio. Las operaciones de revisión no cambiaron: toda solicitud, ejemplo y respuesta de la 0.2.0, la 0.3.0 y la 0.4.0 sigue validando (también los archivos de casos exportados con esas versiones).
 
 | Tipo | Para qué |
 | --- | --- |
@@ -263,7 +326,7 @@ npm test
 npm run typecheck
 npm run ica:smoke                     # un prompt sintético por la puerta y el cliente de ICA
 npm run review -- <solicitud.json> [--md]
-npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <a,b>]   # todos los ejemplos; guarda en evaluations/
+npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <a,b>] [--mode full|cases] [--cases-pipeline two_stage|single]   # todos los ejemplos; guarda en evaluations/
 npm run score -- <evaluations/archivo.json>      # recall, veredictos y cobertura contra golden/, con umbrales provisionales
 npm run converge -- [--stories <a,b>] [--max-rounds <n>] [--model <id>] [--concurrency <n>]
 ```
@@ -282,6 +345,8 @@ agent/
     ica/              cliente de ICA y sus errores
     review/           prompts, validación y ejecución de la revisión
     chain/            mejorar y verificar, y la guarda anti-invención
+    knowledge/        el paquete de conocimiento ISTQB (modules/) y el router
+    design/           diseño de casos en dos etapas: prompts, validadores, reparación dirigida y muestreo
     execution/        decidir la acción siguiente, observación, bucle del caso, explorar, exportar el spec y el puerto BrowserDriver (sin navegador)
     evaluation/       resumen, puntuación y bucle de convergencia
     cli/              review, evaluate, score, converge, ica-smoke

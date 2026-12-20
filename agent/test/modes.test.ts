@@ -7,7 +7,9 @@ import {
   type ReviewResponse,
 } from "../src/contract/index.js";
 import { SYSTEM_PROMPT, reviewStory } from "../src/review/index.js";
-import { deps, fakeClient } from "./chain-fixtures.js";
+import { deps as baseDeps, fakeClient } from "./chain-fixtures.js";
+
+const deps = baseDeps;
 
 const request = {
   title: "Transfer between own accounts",
@@ -90,8 +92,8 @@ describe("ReviewRequestSchema mode (CH-20, AC-C8)", () => {
 });
 
 describe("contract version (CH-08)", () => {
-  it("is 0.5.0 and a response carrying 0.2.0, 0.3.0 or 0.4.0 still validates", () => {
-    expect(CONTRACT_VERSION).toBe("0.5.0");
+  it("is 0.6.0 and a response carrying 0.2.0, 0.3.0, 0.4.0 or 0.5.0 still validates", () => {
+    expect(CONTRACT_VERSION).toBe("0.6.0");
     const old = {
       status: "failed",
       contractVersion: "0.2.0",
@@ -100,6 +102,7 @@ describe("contract version (CH-08)", () => {
     expect(ReviewResponseSchema.safeParse(old).success).toBe(true);
     expect(ReviewResponseSchema.safeParse({ ...old, contractVersion: "0.3.0" }).success).toBe(true);
     expect(ReviewResponseSchema.safeParse({ ...old, contractVersion: "0.4.0" }).success).toBe(true);
+    expect(ReviewResponseSchema.safeParse({ ...old, contractVersion: "0.5.0" }).success).toBe(true);
     expect(ReviewResponseSchema.safeParse({ ...old, contractVersion: "0.1.0" }).success).toBe(false);
   });
 
@@ -245,7 +248,7 @@ describe("reviewStory full mode is unchanged (AC-C8)", () => {
       expect(calls[0]!.messages[0]!.content).toBe(SYSTEM_PROMPT);
       expect(response).not.toHaveProperty("mode");
       expect(response.testCases).toHaveLength(1);
-      expect(response.contractVersion).toBe("0.5.0");
+      expect(response.contractVersion).toBe("0.6.0");
     }
   });
 
@@ -278,6 +281,10 @@ describe("reviewStory full mode is unchanged (AC-C8)", () => {
 });
 
 describe("reviewStory cases mode (CH-21, CH-24)", () => {
+  // These tests pin the rules of the ORIGINAL single-call cases prompt (provisional logic, dependsOn, assumptions).
+  // The default of the cases mode is now the two-stage design (test/design-pipeline.test.ts); the single call stays
+  // available as `casesPipeline: "single"` and these tests keep covering it.
+  const deps = (client: Parameters<typeof baseDeps>[0]) => ({ ...baseDeps(client), casesPipeline: "single" as const });
   const casesInput = {
     closed: false,
     questions: [

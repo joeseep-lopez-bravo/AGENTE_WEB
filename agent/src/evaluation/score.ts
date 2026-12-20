@@ -108,6 +108,25 @@ export function scoreRun(key: GoldenKey, response: ReviewResponse): RunScore {
   };
 }
 
+/**
+ * Scores an evaluation of the `cases` mode (`evaluate --mode cases`). The key grades two things that now come from two
+ * responses: the review (defects found, blockers, verdict) from the analysis, and the cases (techniques, coverage, gaps,
+ * case limit) from the cases response. A run counts as completed only when both steps completed.
+ */
+export function scoreCasesRun(key: GoldenKey, analysis: ReviewResponse, cases: ReviewResponse): RunScore {
+  const review = scoreRun(key, analysis);
+  if (key.expectedStatus === "blocked") return review;
+  const written = scoreRun(key, cases);
+  return {
+    ...review,
+    statusOk: review.statusOk && written.statusOk,
+    techniquesOk: written.techniquesOk,
+    coverageOk: written.coverageOk,
+    gapsOk: written.gapsOk,
+    caseLimitOk: written.caseLimitOk,
+  };
+}
+
 const rate = (values: ReadonlyArray<boolean | undefined>): number | undefined => {
   const applicable = values.filter((value): value is boolean => value !== undefined);
   return applicable.length === 0 ? undefined : applicable.filter(Boolean).length / applicable.length;

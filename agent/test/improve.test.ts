@@ -51,7 +51,7 @@ describe("improveStory: happy path (CH-01, CH-02, CH-08)", () => {
     const response = completed(await improveStory(improveInput, deps(client)));
 
     expect(ImproveResponseSchema.safeParse(response).success).toBe(true);
-    expect(response.contractVersion).toBe("0.5.0");
+    expect(response.contractVersion).toBe("0.6.0");
     expect(response.reviewStatus).toBe("proposed");
     expect(response.acceptanceCriteria.map((criterion) => criterion.id)).toEqual(["AC-1", "AC-2"]);
     expect(response.changes.map((item) => item.kind)).toEqual(["answer", "assumption"]);
@@ -280,7 +280,7 @@ describe("improveStory: gate (CH-07, AC-C4)", () => {
   ])("blocks without calling ICA when %s contains a credential, and never echoes it", async (_name, build) => {
     const { client, calls } = fakeClient([JSON.stringify(improveOutput)]);
     const response = await improveStory(build(), deps(client));
-    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected", contractVersion: "0.5.0" });
+    expect(response).toMatchObject({ status: "blocked", reason: "credentials_detected", contractVersion: "0.6.0" });
     expect(JSON.stringify(response)).not.toContain(secret);
     expect(calls).toHaveLength(0);
   });

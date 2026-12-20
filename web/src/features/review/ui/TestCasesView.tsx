@@ -1,10 +1,12 @@
-import type { Assumption, CompletedResponse, TestCase } from "@contract";
+import type { Assumption, CompletedResponse, CoverageItem, TestCase } from "@contract";
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import {
+  COVERAGE_KIND_LABEL,
   DECISION_LABEL,
   NO_TEST_CASE_FILTER,
   CHAIN_LABEL,
   PRIORITY_LABEL,
+  RISK_LABEL,
   TECHNIQUE_LABEL,
   TEST_TYPE_LABEL,
   describeDependencies,
@@ -53,6 +55,8 @@ interface TestCaseRowProps {
   readonly original: TestCase;
   readonly item: TestCaseReview;
   readonly assumptionsById: ReadonlyMap<string, Assumption>;
+  /** The coverage item the case covers, when the response carries the items (K-11). */
+  readonly coverageItem: CoverageItem | undefined;
   readonly response: CompletedResponse;
   readonly onGoToDependency: (dependency: DependencyView) => void;
   readonly selectMode: boolean;
@@ -65,6 +69,7 @@ const TestCaseRow = memo(function TestCaseRow({
   original,
   item,
   assumptionsById,
+  coverageItem,
   response,
   onGoToDependency,
   selectMode,
@@ -123,6 +128,17 @@ const TestCaseRow = memo(function TestCaseRow({
             <span className="sr-only">Técnica: </span>
             {TECHNIQUE_LABEL[testCase.technique]}
           </span>
+          {testCase.coverageItemId === undefined ? null : (
+            <span className="chip" data-test-id={testId(base, "coverage-item")}>
+              <span className="sr-only">Elemento de cobertura: </span>
+              {testCase.coverageItemId}
+            </span>
+          )}
+          {testCase.riskLevel === undefined ? null : (
+            <span className="chip" data-test-id={testId(base, "risk")}>
+              Riesgo {RISK_LABEL[testCase.riskLevel].toLowerCase()}
+            </span>
+          )}
           {provisional ? (
             <span className="chip chip-provisional" data-test-id={testId(base, "provisional")}>
               {CHAIN_LABEL.provisional}
@@ -202,6 +218,21 @@ const TestCaseRow = memo(function TestCaseRow({
               <dd>{testCase.sourceRefs.map(formatSourceRef).join(", ")}</dd>
               <dt>Técnica</dt>
               <dd>{TECHNIQUE_LABEL[testCase.technique]}</dd>
+              {testCase.coverageItemId === undefined ? null : (
+                <>
+                  <dt>Elemento de cobertura</dt>
+                  <dd data-test-id={testId(base, "coverage-item-detail")}>
+                    {testCase.coverageItemId}
+                    {coverageItem === undefined ? "" : `: ${coverageItem.description} (${COVERAGE_KIND_LABEL[coverageItem.kind]})`}
+                  </dd>
+                </>
+              )}
+              {testCase.riskLevel === undefined ? null : (
+                <>
+                  <dt>Riesgo</dt>
+                  <dd>{RISK_LABEL[testCase.riskLevel]}</dd>
+                </>
+              )}
               <dt>Justificación de la técnica</dt>
               <dd>{testCase.techniqueRationale}</dd>
               <dt>Precondiciones</dt>
@@ -322,11 +353,13 @@ interface TestCasesViewProps {
   readonly review: ReviewState;
   /** Resolves the ids a provisional case depends on (CH-28). */
   readonly response: CompletedResponse;
+  /** The coverage items of the two-stage design, to say what each case covers. Absent for the single-call modes. */
+  readonly coverageItems?: readonly CoverageItem[];
   readonly onReview: DispatchReview;
   readonly onGoToDependency: (dependency: DependencyView) => void;
 }
 
-export function TestCasesView({ testCases, assumptions, review, response, onReview, onGoToDependency }: TestCasesViewProps) {
+export function TestCasesView({ testCases, assumptions, review, response, coverageItems = [], onReview, onGoToDependency }: TestCasesViewProps) {
   const [filter, setFilter] = useState<TestCaseFilter>(NO_TEST_CASE_FILTER);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -335,6 +368,7 @@ export function TestCasesView({ testCases, assumptions, review, response, onRevi
     () => new Map(assumptions.map((assumption) => [assumption.id, assumption])),
     [assumptions],
   );
+  const itemsById = useMemo(() => new Map(coverageItems.map((item) => [item.id, item])), [coverageItems]);
   const visible = useMemo(() => filterTestCases(testCases, review, filter), [testCases, review, filter]);
   const visibleIds = useMemo(() => visible.map((testCase) => testCase.id), [visible]);
 
@@ -416,6 +450,7 @@ export function TestCasesView({ testCases, assumptions, review, response, onRevi
               original={testCase}
               item={getTestCaseReview(review, testCase.id)}
               assumptionsById={assumptionsById}
+              coverageItem={testCase.coverageItemId === undefined ? undefined : itemsById.get(testCase.coverageItemId)}
               response={response}
               onGoToDependency={onGoToDependency}
               selectMode={selectMode}

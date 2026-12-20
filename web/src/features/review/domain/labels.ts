@@ -1,5 +1,6 @@
 import type {
   CompletedResponse,
+  CoverageItem,
   ErrorCode,
   Finding,
   SourceRef,
@@ -128,6 +129,24 @@ export const PRIORITY_LABEL: Readonly<Record<TestCase["priority"], string>> = {
   high: "Alta",
   medium: "Media",
   low: "Baja",
+};
+
+/** The risk of the coverage item a case comes from (K-11). Shown as "Riesgo alto" on screen and "Riesgo: Alto" in the files. */
+export const RISK_LABEL: Readonly<Record<NonNullable<TestCase["riskLevel"]>, string>> = {
+  high: "Alto",
+  medium: "Medio",
+  low: "Bajo",
+};
+
+/** What a coverage item is about (K-05). */
+export const COVERAGE_KIND_LABEL: Readonly<Record<CoverageItem["kind"], string>> = {
+  main_flow: "Flujo principal",
+  acceptance: "Criterio de aceptación",
+  partition: "Partición",
+  boundary: "Valor límite",
+  decision_rule: "Regla de decisión",
+  transition: "Transición",
+  negative: "Caso negativo",
 };
 
 export const BLOCKED_REASON_LABEL: Readonly<Record<string, string>> = {

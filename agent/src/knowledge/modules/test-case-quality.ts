@@ -1,0 +1,30 @@
+import type { KnowledgeModule } from "../types.js";
+
+export const TestCaseQuality: KnowledgeModule = {
+  id: "test-case-quality",
+  title: "Test case quality rules and self-check",
+  appliesWhen: "Always: every case written must meet these rules and pass the self-check before the answer.",
+  tokensEstimate: 470,
+  content: [
+    "A test case has preconditions, inputs, expected results and postconditions, and is derived from a test condition and a coverage item.",
+    "RULES:",
+    "1. Atomic: one coverage item, one triggering action, one verifiable behavior.",
+    "2. Independent: it sets up its own state in preconditions and does not rely on another case having run, unless `dependsOn` says so.",
+    "3. Traceable: `sourceRefs` cite the story or AC-n; the item id and technique are recorded.",
+    "4. Explicit expected result, fixed before execution, observable and comparable (exact message, visible state, stored value). If the input does not define it, use an unknown expected result and explain in `missingInformation`; never guess.",
+    "5. Concrete data: real values in `testData` (the exact value, not 'a valid email'), matching the partition or boundary under test.",
+    "6. Preconditions explicit: user, role, state and data that must exist before step 1.",
+    "7. Repeatable and deterministic: no random data, dependence on the current time or hidden environment.",
+    "8. No redundancy: do not vary data unless it falls in a different partition, boundary or rule; two cases for one feature of the story is one too many.",
+    "9. Readable steps: short, imperative, in order; the last step is the action under test.",
+    "10. Type matches intent: positive (valid, expected behavior), negative (rejection or error), boundary (a boundary value). Stay within the story.",
+    "SELF-CHECK before answering:",
+    "- Exactly one main-flow case for the primary intent?",
+    "- Every AC has at least one item, and every item exactly one case with the same technique?",
+    "- Technique minimums met (partitions incl. invalid, boundary pairs, feasible columns, valid transitions plus implied invalid)?",
+    "- Any invented rule, value or message? Remove it or turn it into a gap or question.",
+    "- Any duplicate or data-only variation? Merge or drop it.",
+    "- Expected result observable in every case? Ids unique?",
+  ].join("\n"),
+  sources: ["1.4.3", "4.5.3", "5.1.5"],
+};

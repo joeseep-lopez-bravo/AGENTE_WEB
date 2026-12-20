@@ -6,6 +6,7 @@ import {
   ThresholdsSchema,
   aggregateMeasures,
   checkThresholds,
+  scoreCasesRun,
   scoreRun,
   type GoldenKey,
   type RunScore,
@@ -50,24 +51,30 @@ async function main(): Promise<void> {
   );
   const data = JSON.parse(await readFile(file, "utf8")) as {
     model: string;
-    records: Array<{ summary: RunSummary; response: unknown }>;
+    mode?: string;
+    records: Array<{ summary: RunSummary; response: unknown; analysis?: unknown }>;
   };
 
   const scored: ScoredRun[] = [];
   const unkeyed = new Set<string>();
-  for (const { summary, response } of data.records) {
+  for (const { summary, response, analysis } of data.records) {
     const key = keys.get(summary.example);
     if (key === undefined) {
       unkeyed.add(summary.example);
       continue;
     }
-    scored.push({ summary, score: scoreRun(key, ReviewResponseSchema.parse(response)) });
+    // A record of `evaluate --mode cases` carries the analysis next to the cases response.
+    const score =
+      analysis === undefined
+        ? scoreRun(key, ReviewResponseSchema.parse(response))
+        : scoreCasesRun(key, ReviewResponseSchema.parse(analysis), ReviewResponseSchema.parse(response));
+    scored.push({ summary, score });
   }
 
   const byExample = new Map<string, RunScore[]>();
   for (const { score } of scored) byExample.set(score.example, [...(byExample.get(score.example) ?? []), score]);
 
-  console.log(`\nModel: ${data.model}. Runs scored: ${scored.length}.\n`);
+  console.log(`\nModel: ${data.model}${data.mode === "cases" ? " (mode cases: analysis, then closed cases)" : ""}. Runs scored: ${scored.length}.\n`);
   console.table(
     [...byExample].map(([example, scores]) => {
       const missed = new Map<string, number>();

@@ -1,6 +1,7 @@
 import type { ZodError } from "zod";
 import { CONTRACT_VERSION, type FailedResponse, type ResponseMeta, type ReviewRequest } from "../contract/index.js";
 import { DEFAULT_MAX_TOKENS } from "../config.js";
+import type { KnowledgeModule } from "../knowledge/types.js";
 import {
   CANCELLED_MESSAGE,
   IcaError,
@@ -31,6 +32,21 @@ export interface OperationDeps {
     content: string;
     finishReason: string | undefined;
   }) => void;
+  /**
+   * How the `cases` mode writes the cases. `two_stage` (the default) is the test analysis followed by the test design,
+   * with deterministic validators between them (K-05 to K-07). `single` is the original one-call prompt, kept to compare
+   * before and after.
+   */
+  casesPipeline?: "two_stage" | "single";
+  /** The knowledge modules the router chooses from. Defaults to the curated pack. */
+  knowledgeModules?: readonly KnowledgeModule[];
+  /** Token budget of the knowledge in one call. Defaults to 6000. */
+  knowledgeBudgetTokens?: number;
+  /**
+   * Sampling temperature of the two stages. `"off"` sends none; absent reads `QA_AGENT_TEMPERATURE` and falls back to 0.2.
+   * The `full` mode never sends one.
+   */
+  temperature?: number | "off";
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: string[] };
@@ -64,7 +80,7 @@ export function repairMessage(errors: readonly string[]): IcaMessage {
   };
 }
 
-function addUsage(total: Usage | undefined, next: Usage | undefined): Usage | undefined {
+export function addUsage(total: Usage | undefined, next: Usage | undefined): Usage | undefined {
   if (next === undefined) return total;
   if (total === undefined) return { ...next };
   return {

@@ -17,7 +17,7 @@ describe("verifyImprovement: happy path (CH-05, CH-08)", () => {
     const response = completed(await verifyImprovement(verifyInput, deps(client)));
 
     expect(VerifyResponseSchema.safeParse(response).success).toBe(true);
-    expect(response.contractVersion).toBe("0.5.0");
+    expect(response.contractVersion).toBe("0.6.0");
     expect(response.reviewStatus).toBe("proposed");
     expect(response.verdicts.map((verdict) => [verdict.findingId, verdict.status])).toEqual([
       ["F-001", "resolved"],

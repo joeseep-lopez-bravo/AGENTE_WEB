@@ -7,6 +7,7 @@ export * from "./domain/quoteMatcher";
 export * from "./domain/questions";
 export * from "./domain/reviewState";
 export * from "./domain/traceability";
+export * from "./domain/coverageItems";
 export * from "./domain/chain";
 export * from "./domain/chainView";
 export * from "./domain/closure";

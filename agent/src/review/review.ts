@@ -1,6 +1,8 @@
 import { ReviewRequestSchema, type ReviewResponse } from "../contract/index.js";
 import { invalidInput, modelFor, runWithRepair, type ChatClient, type OperationDeps } from "../chain/runner.js";
+import { designCases } from "../design/pipeline.js";
 import { evaluateGate } from "../gate/index.js";
+import { renderKnowledge, routeKnowledge } from "../knowledge/router.js";
 import { parseModelOutput } from "./output.js";
 import { buildMessages } from "./prompt.js";
 
@@ -10,9 +12,10 @@ export type { ChatClient };
 export type ReviewDeps = OperationDeps;
 
 /**
- * Reviews a story. `full` (the default) also proposes test cases; `analysis` returns findings, questions and gaps
- * only; `cases` writes the cases of a story whose analysis and human answers are in `casesInput`.
- * Never throws: every outcome is a ReviewResponse.
+ * Reviews a story. `full` (the default) also proposes test cases, in one call, exactly as before; `analysis` returns
+ * findings, questions and gaps only, with the review knowledge in its prompt (K-09); `cases` writes the cases of a story
+ * whose analysis and human answers are in `casesInput`, in two stages by default (K-06) or in the original single call
+ * when `deps.casesPipeline` is "single". Never throws: every outcome is a ReviewResponse.
  */
 export async function reviewStory(input: unknown, deps: ReviewDeps): Promise<ReviewResponse> {
   const parsedRequest = ReviewRequestSchema.safeParse(input);
@@ -22,10 +25,25 @@ export async function reviewStory(input: unknown, deps: ReviewDeps): Promise<Rev
   const gate = evaluateGate(request, modelFor(request, deps), { authorizedModels: deps.authorizedModels });
   if (!gate.allowed) return gate.response;
 
+  if (request.mode === "cases" && deps.casesPipeline !== "single") {
+    return designCases(request, deps, gate.model);
+  }
+
+  const knowledge =
+    request.mode === "analysis"
+      ? renderKnowledge(
+          routeKnowledge(request, {
+            purpose: "analysis",
+            ...(deps.knowledgeModules === undefined ? {} : { modules: deps.knowledgeModules }),
+            ...(deps.knowledgeBudgetTokens === undefined ? {} : { budgetTokens: deps.knowledgeBudgetTokens }),
+          }).modules,
+        )
+      : "";
+
   const run = await runWithRepair({
     deps,
     model: gate.model,
-    messages: buildMessages(request, deps.runTag),
+    messages: buildMessages(request, deps.runTag, knowledge),
     label: "review",
     parse: (content, meta) => {
       const parsed = parseModelOutput(content, request, meta);

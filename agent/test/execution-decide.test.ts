@@ -22,7 +22,7 @@ describe("decideNextAction (X-38 to X-40)", () => {
   it("returns an act decision with the agent's reason, and the usual envelope", async () => {
     const { client, calls } = scriptedClient([search]);
     const response = await decideNextAction(request(), deps(client));
-    expect(response).toMatchObject({ status: "completed", contractVersion: "0.5.0", reviewStatus: "proposed", decision: { kind: "act", reason: "Avanzo hacia el objetivo." } });
+    expect(response).toMatchObject({ status: "completed", contractVersion: "0.6.0", reviewStatus: "proposed", decision: { kind: "act", reason: "Avanzo hacia el objetivo." } });
     expect(response.status === "completed" && response.meta).toMatchObject({ model: "claude-sonnet-5-5", attempts: 1, usage: { totalTokens: 10 } });
     expect(calls).toHaveLength(1);
   });

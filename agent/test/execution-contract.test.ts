@@ -137,7 +137,7 @@ describe("request schemas", () => {
 
   it("the response schema carries a decision, a failure or a block, never a verdict", () => {
     const meta = { model: "m", attempts: 1 };
-    const envelope = { status: "completed", contractVersion: "0.5.0", reviewStatus: "proposed", meta };
+    const envelope = { status: "completed", contractVersion: "0.6.0", reviewStatus: "proposed", meta };
     const reason = "Cierro el aviso.";
     expect(DecideNextActionResponseSchema.safeParse({ ...envelope, decision: { kind: "act", reason, step: click } }).success).toBe(true);
     expect(DecideNextActionResponseSchema.safeParse({ ...envelope, decision: { kind: "passed", reason } }).success).toBe(false);

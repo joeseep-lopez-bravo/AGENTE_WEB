@@ -9,6 +9,8 @@ export { isRestrictedModel } from "./gate/index.js";
 export { IcaClient, IcaError, type IcaChatRequest, type IcaChatResult, type IcaClientOptions } from "./ica/index.js";
 export { renderMarkdown, reviewStory, type ChatClient, type ReviewDeps } from "./review/index.js";
 export { improveStory, verifyImprovement, type OperationDeps } from "./chain/index.js";
+export { analyzeTestConditions, DEFAULT_TEMPERATURE, TEMPERATURE_VARIABLE } from "./design/index.js";
+export { routeKnowledge, KNOWLEDGE_VERSION, type KnowledgeRoute } from "./knowledge/index.js";
 export {
   decideNextAction,
   buildObservation,

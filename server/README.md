@@ -125,6 +125,14 @@ Hace **una** ejecución real contra `https://www.saucedemo.com`, sin navegador v
 
 Detalle completo, con los mensajes fijos en español: [integración](../docs/features/qa-agent-web-app/integration.md).
 
+### Casos en dos etapas (`mode: "cases"`)
+
+Con `mode: "cases"` una sola solicitud hace **varias llamadas** al modelo: la etapa 1 (análisis de pruebas) y la etapa 2 (un caso por elemento de cobertura), cada una con su reparación. El servidor **no interpreta** esa respuesta: la valida contra el contrato del agente y la entrega tal cual, con los campos de la 0.6.0 (`meta.coverageItems`, `meta.coverage`, `meta.knowledgeModules`, `meta.knowledgeVersion`, `meta.sampling` y, en cada caso, `coverageItemId` y `riskLevel`). Un resultado **`partial`** (`meta.coverage.status`, con `failedChecks`) es un **200 `completed`**, no un error.
+
+- **Tiempos.** `ICA_TIMEOUT_MS` (180 s por omisión) vale **por llamada**, no por solicitud. Una solicitud de casos puede hacer hasta **7 llamadas** en el peor caso (por etapa: la primera, una reparación de la respuesta y una reparación dirigida; más el único reintento sin `temperature` que ocurre una vez por proceso y modelo). Los tiempos del servidor HTTP se derivan de ese máximo (`7 × ICA_TIMEOUT_MS + 30 s`), así que no cortan una solicitud válida. Lo normal son 2 llamadas.
+- **Tokens.** `QA_AGENT_MAX_TOKENS` (16.000 por omisión) también vale por llamada: la etapa 2 escribe un caso por elemento, hasta `4 × criterios + 3`. `QA_AGENT_EXEC_TOKEN_BUDGET` solo cuenta las llamadas de una ejecución web, no las de los casos.
+- **Fallos de una etapa.** Si una etapa falla tras su reparación, la respuesta es el `failed` habitual (`invalid_model_output`) con un mensaje que nombra la etapa: «No se pudo completar el análisis de pruebas (etapa 1 de 2): …» o «… el diseño de los casos (etapa 2 de 2): …», con las reglas incumplidas (hasta 3, cortadas, solo nuestras) o el pedido de reintentar. Si la causa es el límite de tokens de salida, el mensaje dice en qué etapa ocurrió. El texto del modelo nunca llega al navegador.
+
 ### El modelo
 
 `model` es opcional. Si falta, se usa `QA_AGENT_MODEL`. El servidor solo acepta los ids de `GET /api/models`; cualquier otro recibe un 400 **antes** de tomar un hueco de concurrencia y antes de llamar a ICA:
@@ -149,7 +157,7 @@ La lista sale de `QA_AGENT_SELECTABLE_MODELS`. Los ids `rits/*` se descartan al 
 | `WEB_DIST_DIR` | `web/dist` | Carpeta de la web compilada. |
 | `ICA_TIMEOUT_MS`, `QA_AGENT_MAX_TOKENS`, `QA_AGENT_AUTHORIZED_MODELS`, `ICA_BASE_URL`, `ICA_ALLOW_CUSTOM_HOST` | ver [agente](../agent/README.md#configuración) | Las lee el cargador del propio agente. |
 
-Los tiempos del servidor HTTP se derivan solos de `ICA_TIMEOUT_MS`.
+Los tiempos del servidor HTTP se derivan solos de `ICA_TIMEOUT_MS` (por llamada; ver [casos en dos etapas](#casos-en-dos-etapas-mode-cases)).
 
 ## Seguridad en pocas líneas
 

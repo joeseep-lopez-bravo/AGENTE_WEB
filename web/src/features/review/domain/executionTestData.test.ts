@@ -116,9 +116,11 @@ describe("export with the test data (X-84, X-85, AC-X53, AC-X54)", () => {
   it("is byte-identical to the previous output when the data are not asked for, absent, empty or all invalid (regression)", () => {
     // The hashes are those of the exporter BEFORE the test data existed, for this exact input. The Markdown ones were
     // renewed once on purpose for CH-55: the problems line of the summary says "descartados" and omits "aprobados" at zero.
+    // Renewed again for the contract 0.6.0 bump: the files carry the contract version and it is the ONLY difference
+    // (the previous hashes are reproduced byte for byte by putting "0.5.0" back in the output).
     const expected = {
-      full: { json: "499b017039f59510735e5247682014d41308bbd217fe3facb28f0606956c2499", md: "fe4da76f13f90a7b86d3c8d9825ad6947676176d1a491742b270a18d8b5470b1" },
-      approved_test_cases: { json: "a9342648927b85463ce30124f53cf5657d857fdc5c3beea92ae62bb4a006be74", md: "8386654d89739270190e57bc904bed85b616ea686a36c5b969f336194750c1cf" },
+      full: { json: "0b08dc6fdf7ee0955a0c224b04815866f9387f7cca5c7fbf0508a522b49502b9", md: "4618a917a44251b29dfce8ee6cd8deced08b7711dda70cfb8c2025f175b4164a" },
+      approved_test_cases: { json: "84febd48e029cfcda85039815ddd27fcb9143d12a8d1171cc6aecfce6d03c432", md: "e75e536cdbad72086914c138aa5923d461817b74bdc645cebe0f4ccb00b13a2f" },
     } as const;
     for (const scope of ["full", "approved_test_cases"] as const) {
       for (const data of [undefined, [], [{ name: "Mal Nombre", value: "x" }]]) {
