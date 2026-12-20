@@ -1,16 +1,15 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
+
+const EXECUTIVE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 interface DialogProps {
   readonly title: string;
-  /** Short text under the title, linked with `aria-describedby`. */
   readonly description?: string;
-  /** Prefix of the `data-test-id` of the dialog (`<prefix>-dialog`). */
   readonly testIdPrefix: string;
-  /** Called on Escape. The owner decides how to close. */
   readonly onClose: () => void;
   readonly children?: ReactNode;
-  /** The buttons row. The element marked `data-autofocus` takes the initial focus. */
   readonly footer: ReactNode;
   readonly wide?: boolean;
 }
@@ -18,14 +17,8 @@ interface DialogProps {
 const FOCUSABLE =
   'button:not([aria-disabled="true"]), [href], input:not([readonly]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Open dialogs, oldest first. Only the last one reacts to Escape, so stacked dialogs close one at a time. */
 const openDialogs: symbol[] = [];
 
-/**
- * Modal dialog in a portal. Focus starts on the element marked `data-autofocus` (the safe
- * option), Tab is trapped inside, Escape closes the top dialog and focus returns to the
- * element that opened it.
- */
 export function Dialog({ title, description, testIdPrefix, onClose, children, footer, wide = false }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -54,7 +47,6 @@ export function Dialog({ title, description, testIdPrefix, onClose, children, fo
       if (opener?.isConnected === true) {
         opener.focus();
       } else {
-        // The opener is gone (for example a button that disappeared): fall back to a dialog underneath.
         const below = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter((element) => element !== dialog);
         below[below.length - 1]?.focus();
       }
@@ -84,8 +76,13 @@ export function Dialog({ title, description, testIdPrefix, onClose, children, fo
   };
 
   return createPortal(
-    <div className="dialog-backdrop">
-      <div
+    <motion.div
+      className="dialog-backdrop"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.16, ease: "easeOut" }}
+    >
+      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -95,15 +92,18 @@ export function Dialog({ title, description, testIdPrefix, onClose, children, fo
         className={wide ? "dialog dialog-wide" : "dialog"}
         data-test-id={`${testIdPrefix}-dialog`}
         onKeyDown={trapFocus}
+        initial={{ opacity: 0, y: 14, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.22, ease: EXECUTIVE_EASE }}
       >
         <h2 id={titleId} className="dialog-title">
           {title}
         </h2>
-        {description === undefined ? null : <p id={descriptionId}>{description}</p>}
+        {description === undefined ? null : <p id={descriptionId} className="muted">{description}</p>}
         {children}
         <div className="button-row dialog-footer">{footer}</div>
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   );
 }

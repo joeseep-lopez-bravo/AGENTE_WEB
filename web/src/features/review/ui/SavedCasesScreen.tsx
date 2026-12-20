@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ClipboardCheck, Cpu, FileText, Play } from "lucide-react";
 import {
   EXECUTION_TAB_LABEL,
   SAVED_EDIT_HINT,
-  effectiveSavedCases,
-  isRunActive,
-  isSavedCaseEdited,
   describeSavedCounts,
   describeUnreadable,
   describeWithoutStatus,
+  effectiveSavedCases,
+  isRunActive,
+  isSavedCaseEdited,
   restoreSavedCase,
   saveSavedEdit,
   type SavedCasesLoad,
@@ -23,28 +24,23 @@ import { SavedCaseRow } from "./SavedCaseRow";
 
 interface SavedCasesScreenProps {
   readonly load: SavedCasesLoad;
-  /** Back to the entry screen. The run, if there is one, was already stopped and forgotten. */
   readonly onBack: () => void;
 }
 
-/**
- * The cases loaded from a file (X-33 to X-36): what the file carries, the way to run them, and the same
- * "Ejecución" view as in the review, with no review session behind it. The run is cancelled and forgotten when the
- * person goes back.
- */
 export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
   const { runs } = useSessionApi();
   const runState = useRunState();
   const [confirmingBack, setConfirmingBack] = useState(false);
-  // Edited versions of the loaded cases (X-62): memory only, never written back, lost with this screen.
   const [edits, setEdits] = useState<SavedEdits>({});
   const effectiveCases = useMemo(() => effectiveSavedCases(load.cases, edits), [load.cases, edits]);
-  const editedIds = useMemo(() => load.cases.filter((testCase) => isSavedCaseEdited(edits, testCase.id)).map((testCase) => testCase.id), [load.cases, edits]);
+  const editedIds = useMemo(
+    () => load.cases.filter((testCase) => isSavedCaseEdited(edits, testCase.id)).map((testCase) => testCase.id),
+    [load.cases, edits],
+  );
   const executionHeading = useRef<HTMLHeadingElement>(null);
   const active = isRunActive(runState);
   const dialogOpen = runs !== null && (runState.phase === "configuring" || runState.phase === "starting");
 
-  // When a run is accepted the view shows it and takes the focus, once per run (the same as the review's tab).
   const previousPhase = useRef(runState.phase);
   useEffect(() => {
     if (previousPhase.current === "starting" && runState.phase === "running") {
@@ -53,7 +49,6 @@ export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
     previousPhase.current = runState.phase;
   }, [runState.phase]);
 
-  // Leaving this screen must not leave the form open in the controller.
   useEffect(() => () => runs?.controller.closeConfig(), [runs]);
 
   const goBack = () => {
@@ -67,89 +62,121 @@ export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
 
   return (
     <section aria-labelledby="saved-heading" data-test-id="screen-saved-cases">
-      <FocusHeading id="saved-heading" testId="saved-heading">
-        Casos guardados
-      </FocusHeading>
-
-      <div className="button-row">
+      <div className="saved-topbar">
+        <FocusHeading id="saved-heading" testId="saved-heading">
+          Casos guardados
+        </FocusHeading>
         <button type="button" className="button button-secondary" data-test-id="saved-back" onClick={goBack}>
+          <ArrowLeft size={16} aria-hidden="true" />
           Volver
         </button>
       </div>
 
-      <ul className="plain-list run-summary" aria-label="Archivo cargado" data-test-id="saved-summary">
-        <li data-test-id="saved-title">
-          <strong>Historia:</strong> {load.title}
+      <ul
+        className="plain-list run-summary run-telemetry-grid"
+        aria-label="Archivo cargado"
+        data-test-id="saved-summary"
+      >
+        <li className="telemetry-card" data-test-id="saved-title">
+          <strong>
+            <FileText size={13} aria-hidden="true" />
+            Historia:
+          </strong>{" "}
+          {load.title}
         </li>
         {load.sourceModel === null ? null : (
-          <li data-test-id="saved-model-source">
-            <strong>Modelo que generó los casos:</strong> {load.sourceModel}
+          <li className="telemetry-card" data-test-id="saved-model-source">
+            <strong>
+              <Cpu size={13} aria-hidden="true" />
+              Modelo que generó los casos:
+            </strong>{" "}
+            {load.sourceModel}
           </li>
         )}
-        <li data-test-id="saved-counts">
-          <strong>Casos:</strong> {describeSavedCounts(load)}
+        <li className="telemetry-card" data-test-id="saved-counts">
+          <strong>
+            <ClipboardCheck size={13} aria-hidden="true" />
+            Casos:
+          </strong>{" "}
+          {describeSavedCounts(load)}
         </li>
         {load.withoutStatus > 0 ? (
-          <li data-test-id="saved-without-status">
+          <li className="telemetry-card" data-test-id="saved-without-status">
             <strong>Sin estado:</strong> {describeWithoutStatus(load.withoutStatus)}
           </li>
         ) : null}
         {load.unreadable > 0 ? (
-          <li data-test-id="saved-unreadable">
+          <li className="telemetry-card" data-test-id="saved-unreadable">
             <strong>No se pudo leer:</strong> {describeUnreadable(load.unreadable)}
           </li>
         ) : null}
       </ul>
 
-      <p id="saved-edit-hint" className="hint" data-test-id="saved-edit-hint">
-        {SAVED_EDIT_HINT}
-      </p>
-      <ul className="row-list" aria-label="Casos aprobados cargados" aria-describedby="saved-edit-hint" data-test-id="saved-cases">
-        {load.cases.map((testCase) => (
-          <SavedCaseRow
-            key={testCase.id}
-            original={testCase}
-            current={edits[testCase.id] ?? testCase}
-            edited={isSavedCaseEdited(edits, testCase.id)}
-            onSave={(original, patch) => {
-              const result = saveSavedEdit(edits, original, patch);
-              if (result.ok) {
-                setEdits(result.edits);
-              }
-            }}
-            onRestore={(id) => setEdits((current) => restoreSavedCase(current, id))}
-          />
-        ))}
-      </ul>
-
-      <p className="notice" role="note" data-test-id="saved-notice">
-        Estos casos son propuestas generadas por IA que alguien aprobó en una revisión anterior. Ejecutarlos no vuelve a revisar la
-        historia ni genera casos nuevos.
-      </p>
-
-      <ModelSelect testId="saved-model" label="Modelo para planificar la ejecución" />
-
-      <div className="button-row">
-        <button
-          type="button"
-          className="button button-primary"
-          aria-disabled={active}
-          aria-describedby="saved-run-hint"
-          data-test-id="saved-run"
-          onClick={() => (active ? undefined : runs?.controller.openConfig())}
+      <div className="panel">
+        <p id="saved-edit-hint" className="hint" data-test-id="saved-edit-hint">
+          {SAVED_EDIT_HINT}
+        </p>
+        <ul
+          className="row-list"
+          aria-label="Casos aprobados cargados"
+          aria-describedby="saved-edit-hint"
+          data-test-id="saved-cases"
         >
-          Ejecutar en la web
-        </button>
+          {load.cases.map((testCase) => (
+            <SavedCaseRow
+              key={testCase.id}
+              original={testCase}
+              current={edits[testCase.id] ?? testCase}
+              edited={isSavedCaseEdited(edits, testCase.id)}
+              onSave={(original, patch) => {
+                const result = saveSavedEdit(edits, original, patch);
+                if (result.ok) {
+                  setEdits(result.edits);
+                }
+              }}
+              onRestore={(id) => setEdits((current) => restoreSavedCase(current, id))}
+            />
+          ))}
+        </ul>
       </div>
-      <p id="saved-run-hint" className="hint" data-test-id="saved-run-hint">
-        {active
-          ? "Ya hay una ejecución en curso: espere a que termine o cancélela."
-          : "Ejecuta los casos aprobados en un navegador real y muestra cuáles pasan y cuáles fallan."}
-      </p>
+
+      <div className="panel">
+        <p className="notice" role="note" data-test-id="saved-notice">
+          Estos casos son propuestas generadas por IA que alguien aprobó en una revisión anterior. Ejecutarlos no vuelve
+          a revisar la historia ni genera casos nuevos.
+        </p>
+
+        <ModelSelect testId="saved-model" label="Modelo para planificar la ejecución" />
+
+        <div className="button-row">
+          <button
+            type="button"
+            className="button button-primary button-cta"
+            aria-disabled={active}
+            aria-describedby="saved-run-hint"
+            data-test-id="saved-run"
+            onClick={() => (active ? undefined : runs?.controller.openConfig())}
+          >
+            <Play size={16} aria-hidden="true" />
+            Ejecutar en la web
+          </button>
+        </div>
+        <p id="saved-run-hint" className="hint" data-test-id="saved-run-hint">
+          {active
+            ? "Ya hay una ejecución en curso: espere a que termine o cancélela."
+            : "Ejecuta los casos aprobados en un navegador real y muestra cuáles pasan y cuáles fallan."}
+        </p>
+      </div>
 
       {runState.view === null ? null : (
-        <section aria-labelledby="saved-execution-heading" data-test-id="saved-execution">
-          <h3 id="saved-execution-heading" ref={executionHeading} tabIndex={-1} data-test-id="saved-execution-heading">
+        <section className="panel" aria-labelledby="saved-execution-heading" data-test-id="saved-execution">
+          <h3
+            id="saved-execution-heading"
+            ref={executionHeading}
+            tabIndex={-1}
+            className="section-title"
+            data-test-id="saved-execution-heading"
+          >
             {EXECUTION_TAB_LABEL}
           </h3>
           <ExecutionTab />

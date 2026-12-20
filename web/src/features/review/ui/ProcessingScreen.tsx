@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { CheckCircle2, Clock, Cpu, Sparkles, XCircle } from "lucide-react";
 import {
   CHAIN_LABEL,
   MAX_WAIT_MS,
@@ -13,7 +15,6 @@ import { FocusHeading } from "./FocusHeading";
 
 type Expected = ProcessingStep["expectedSeconds"];
 
-/** Index of the announcement milestone: start, expected minimum, expected maximum, then every minute. */
 function milestoneOf(seconds: number, expected: Expected): number {
   if (seconds < expected.min) {
     return 0;
@@ -27,7 +28,6 @@ function milestoneOf(seconds: number, expected: Expected): number {
   return 3 + Math.floor((seconds - 120) / 60);
 }
 
-/** What the run is, in the words of each message: a review, a step of the improvement, or the test cases. */
 function activityOf(step: ProcessingStep): { readonly title: string; readonly noun: string } {
   switch (step.kind) {
     case "improve":
@@ -61,7 +61,6 @@ export function ProcessingScreen({ state }: { readonly state: ProcessingState })
   const [now, setNow] = useState(() => clock.now());
   const step = describeProcessing(state);
   const expected = step.expectedSeconds;
-  // Each call of a multi-step run has its own expected time, so the milestones count from the start of the step.
   const [stepStartedAt, setStepStartedAt] = useState(state.startedAt);
   const stepKey = `${state.job.kind}-${step.step ?? 0}`;
 
@@ -82,7 +81,6 @@ export function ProcessingScreen({ state }: { readonly state: ProcessingState })
 
   useEffect(() => {
     announce(milestoneMessage(milestone, stepSeconds, step));
-    // Only milestone and step changes are announced, never every second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [milestone, stepKey, announce]);
 
@@ -96,28 +94,63 @@ export function ProcessingScreen({ state }: { readonly state: ProcessingState })
       </FocusHeading>
 
       {step.automatic ? (
-        <p data-test-id="processing-automatic">{CHAIN_LABEL.autoStarted}</p>
+        <p className="notice" data-test-id="processing-automatic">
+          {CHAIN_LABEL.autoStarted}
+        </p>
       ) : null}
 
-      <div className="panel" aria-busy="true">
-        <p className="processing-status" data-test-id="processing-status">
-          <span className="spinner" aria-hidden="true" />
-          {step.kind === "review"
-            ? "Analizando la historia. El formulario está bloqueado mientras dura la revisión."
-            : step.label}
-        </p>
-        <p>
-          Tiempo transcurrido:{" "}
-          <span role="timer" className="elapsed" data-test-id="elapsed-time">
-            {formatElapsed(elapsed)}
+      <div className="panel processing-console" aria-busy="true">
+        <div className="processing-top">
+          <p className="processing-status" data-test-id="processing-status">
+            <motion.span
+              className="orbital-icon"
+              aria-hidden="true"
+              animate={{ scale: [1, 1.06, 1] }}
+              transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <Cpu size={21} />
+            </motion.span>
+            <span>
+              {step.kind === "review"
+                ? "Analizando la historia. El formulario está bloqueado mientras dura la revisión."
+                : step.label}
+            </span>
+          </p>
+
+          <span className="timer-pill">
+            <Clock size={16} aria-hidden="true" />
+            <span>Tiempo transcurrido:</span>
+            <span role="timer" className="elapsed" data-test-id="elapsed-time">
+              {formatElapsed(elapsed)}
+            </span>
           </span>
-        </p>
+        </div>
+
+        <div className="processing-track" aria-hidden="true">
+          <div className="processing-bar" />
+        </div>
+
+        <ul className="pipeline-stages" aria-hidden="true">
+          <li className="pipeline-stage is-active">
+            <CheckCircle2 size={16} />
+            <span>1. Contrato y validación</span>
+          </li>
+          <li className="pipeline-stage is-active">
+            <span className="spinner" />
+            <span>2. Razonamiento del modelo IA</span>
+          </li>
+          <li className={milestone >= 1 ? "pipeline-stage is-active" : "pipeline-stage"}>
+            <Sparkles size={16} />
+            <span>3. Síntesis y trazabilidad</span>
+          </li>
+        </ul>
+
         <p data-test-id="expected-wait">
           Se espera entre {expected.min} y {expected.max} segundos{step.step === null ? "" : " para este paso"}.
         </p>
         <p className="muted" data-test-id="expected-range">
-          Rango esperado: {expected.min} a {expected.max} segundos. Si la espera supera los {maxMinutes} minutos, se detendrá y
-          se mostrará un error.
+          Rango esperado: {expected.min} a {expected.max} segundos. Si la espera supera los {maxMinutes} minutos, se
+          detendrá y se mostrará un error.
         </p>
         <div className="button-row">
           <button
@@ -126,6 +159,7 @@ export function ProcessingScreen({ state }: { readonly state: ProcessingState })
             data-test-id="cancel-review"
             onClick={() => controller.cancel()}
           >
+            <XCircle size={16} aria-hidden="true" />
             Cancelar espera
           </button>
         </div>
@@ -133,8 +167,8 @@ export function ProcessingScreen({ state }: { readonly state: ProcessingState })
           {state.resumeTo === null
             ? "Al cancelar vuelve al formulario con sus datos intactos."
             : "Al cancelar vuelve al resultado anterior, sin cambios."}{" "}
-          {step.step === 2 ? "La propuesta ya redactada se descarta. " : ""}La solicitud ya enviada puede seguir ejecutándose en el
-          servidor.
+          {step.step === 2 ? "La propuesta ya redactada se descarta. " : ""}La solicitud ya enviada puede seguir
+          ejecutándose en el servidor.
         </p>
       </div>
 

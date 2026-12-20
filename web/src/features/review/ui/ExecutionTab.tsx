@@ -1,9 +1,25 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import {
+  Activity,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Eye,
+  FileCode,
+  FileJson,
+  FileText,
+  Globe,
+  Layers,
+  RotateCcw,
+  XCircle,
+} from "lucide-react";
 import {
   CASE_STATUS_LABEL,
   CONNECTION_LOST_MESSAGE,
   DRIFT_BLOCKED_NOTE,
   EXPLORATION_LABEL,
+  GIVE_UP_NOTE,
   IMAGES_NOTICE,
   REFUSED_STEP_NOTE,
   RUN_NOTICE,
@@ -18,7 +34,6 @@ import {
   describeStepLine,
   formatRunDuration,
   formatTokens,
-  GIVE_UP_NOTE,
   hasUsefulObservation,
   isDriftReason,
   isGiveUpNote,
@@ -31,12 +46,13 @@ import {
   type RunSource,
   type StepProgress,
 } from "../index";
-import { useSessionApi, useRunState } from "./context";
+import { useRunState, useSessionApi } from "./context";
 import { downloadTextFile } from "./download";
 import { testId } from "./ids";
 import { StepImage } from "./StepImage";
 
-/** Reuses the chips of the review: green, red, yellow and the neutral one, each with its word beside it. */
+const EXECUTIVE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 function chipClass(status: CaseProgress["status"] | StepProgress["status"]): string {
   switch (status) {
     case "passed":
@@ -52,22 +68,33 @@ function chipClass(status: CaseProgress["status"] | StepProgress["status"]): str
   }
 }
 
-function StepItem({ caseId, runId, step }: { readonly caseId: string; readonly runId: string | null; readonly step: StepProgress }) {
+function StepItem({
+  caseId,
+  runId,
+  step,
+}: {
+  readonly caseId: string;
+  readonly runId: string | null;
+  readonly step: StepProgress;
+}) {
   const { runs } = useSessionApi();
   const base = testId("execution-step", caseId, step.index);
-  const screenshotUrl = step.screenshot === undefined || runId === null || runs === null ? "" : runs.service.evidenceUrl(runId, step.screenshot);
+  const screenshotUrl =
+    step.screenshot === undefined || runId === null || runs === null ? "" : runs.service.evidenceUrl(runId, step.screenshot);
   return (
-    <li className="run-step" data-test-id={base}>
-      <span className={chipClass(step.status)} data-test-id={`${base}-status`}>
-        <span className="sr-only">Estado: </span>
-        {STEP_STATUS_LABEL[step.status]}
-      </span>{" "}
-      <span className="chip" data-test-id={`${base}-advances`}>
-        {describeStepKind(step)}
-      </span>{" "}
-      <span>
-        {step.index}. {describeStepLine(step)}
-      </span>
+    <li className={`run-step run-step-${step.status}`} data-test-id={base}>
+      <div className="run-step-head">
+        <span className={chipClass(step.status)} data-test-id={`${base}-status`}>
+          <span className="sr-only">Estado: </span>
+          {STEP_STATUS_LABEL[step.status]}
+        </span>{" "}
+        <span className="chip" data-test-id={`${base}-advances`}>
+          {describeStepKind(step)}
+        </span>{" "}
+        <span className="run-step-title">
+          {step.index}. {describeStepLine(step)}
+        </span>
+      </div>
       <p className="hint" data-test-id={`${base}-reason`}>
         <strong>Razón del agente:</strong> {step.reason}
       </p>
@@ -101,9 +128,17 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
   const { result } = item;
   const failure = result?.failure;
   const screenshotUrl =
-    failure?.screenshot === undefined || runId === null || runs === null ? "" : runs.service.evidenceUrl(runId, failure.screenshot);
+    failure?.screenshot === undefined || runId === null || runs === null
+      ? ""
+      : runs.service.evidenceUrl(runId, failure.screenshot);
   return (
-    <li className="row run-case" data-test-id={base}>
+    <motion.li
+      className={`row run-case run-case-${item.status}`}
+      data-test-id={base}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: EXECUTIVE_EASE }}
+    >
       <div className="row-main">
         <p className="row-text">
           <strong>{item.caseId}</strong> · {item.title}
@@ -125,7 +160,8 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
       ) : null}
       {result?.reason === undefined ? null : (
         <p className="hint" data-test-id={`${base}-reason`}>
-          {item.status === "blocked" && !isDriftReason(result.reason) ? "Por qué se detuvo" : "Motivo (detalle técnico)"}: {result.reason}
+          {item.status === "blocked" && !isDriftReason(result.reason) ? "Por qué se detuvo" : "Motivo (detalle técnico)"}:{" "}
+          {result.reason}
         </p>
       )}
       {item.steps.length === 0 ? null : (
@@ -140,12 +176,14 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
           <p>
             <strong>Falló en el paso {failure.stepIndex}:</strong> {failure.description}
           </p>
-          <p data-test-id={`${base}-expected`}>
-            <strong>Esperado:</strong> {failure.expected}
-          </p>
-          <p data-test-id={`${base}-observed`}>
-            <strong>Observado:</strong> {failure.observed}
-          </p>
+          <div className="failure-diff-grid">
+            <p className="failure-diff-box" data-test-id={`${base}-expected`}>
+              <strong>Esperado:</strong> {failure.expected}
+            </p>
+            <p className="failure-diff-box" data-test-id={`${base}-observed`}>
+              <strong>Observado:</strong> {failure.observed}
+            </p>
+          </div>
           {screenshotUrl === "" ? null : (
             <img
               className="run-screenshot"
@@ -157,7 +195,7 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
           )}
         </div>
       )}
-    </li>
+    </motion.li>
   );
 }
 
@@ -166,46 +204,89 @@ function Summary({ run, source }: { readonly run: RunSnapshot; readonly source: 
   const usage = run.result?.usage;
   const budget = tokenUsageOf(run);
   return (
-    <ul className="plain-list run-summary" aria-label="Resumen de la ejecución" data-test-id="execution-summary">
-      <li data-test-id="execution-source">
-        <strong>Origen de los casos:</strong> {RUN_SOURCE_LABEL[source]}
+    <ul
+      className="plain-list run-summary run-telemetry-grid"
+      aria-label="Resumen de la ejecución"
+      data-test-id="execution-summary"
+    >
+      <li className="telemetry-card" data-test-id="execution-source">
+        <strong>
+          <Layers size={13} aria-hidden="true" />
+          Origen de los casos:
+        </strong>{" "}
+        {RUN_SOURCE_LABEL[source]}
       </li>
-      <li>
-        <strong>Estado:</strong> <span data-test-id="execution-status">{RUN_STATUS_LABEL[run.status]}</span>
+      <li className="telemetry-card">
+        <strong>
+          <Activity size={13} aria-hidden="true" />
+          Estado:
+        </strong>{" "}
+        <span data-test-id="execution-status">{RUN_STATUS_LABEL[run.status]}</span>
       </li>
-      <li data-test-id="execution-totals">
-        <strong>Resultado:</strong> {totals.passed} pasaron, {totals.failed} fallaron, {totals.blocked} bloqueados.
+      <li className="telemetry-card" data-test-id="execution-totals">
+        <strong>
+          <CheckCircle2 size={13} aria-hidden="true" />
+          Resultado:
+        </strong>{" "}
+        {totals.passed} pasaron, {totals.failed} fallaron, {totals.blocked} bloqueados.
       </li>
-      <li data-test-id="execution-duration">
-        <strong>Duración:</strong> {formatRunDuration(run.durationMs)}
+      <li className="telemetry-card" data-test-id="execution-duration">
+        <strong>
+          <Clock size={13} aria-hidden="true" />
+          Duración:
+        </strong>{" "}
+        {formatRunDuration(run.durationMs)}
       </li>
-      <li data-test-id="execution-model">
-        <strong>Modelo:</strong> {run.model}
+      <li className="telemetry-card" data-test-id="execution-model">
+        <strong>
+          <Cpu size={13} aria-hidden="true" />
+          Modelo:
+        </strong>{" "}
+        {run.model}
       </li>
       {usage === undefined ? null : (
-        <li data-test-id="execution-tokens">
-          <strong>Tokens:</strong> {formatTokens(usage.totalTokens)} ({formatTokens(usage.promptTokens)} de entrada, {formatTokens(usage.completionTokens)} de salida)
+        <li className="telemetry-card" data-test-id="execution-tokens">
+          <strong>
+            <Activity size={13} aria-hidden="true" />
+            Tokens:
+          </strong>{" "}
+          {formatTokens(usage.totalTokens)} ({formatTokens(usage.promptTokens)} de entrada,{" "}
+          {formatTokens(usage.completionTokens)} de salida)
           {run.result === undefined ? null : ` en ${run.result.modelCalls} decisiones del agente`}
         </li>
       )}
       {budget === null ? null : (
-        <li data-test-id="execution-budget">
-          <strong>Presupuesto de tokens:</strong> {formatTokens(budget.used)} de {formatTokens(budget.budget)} ({budget.percent} %)
-          {budget.exhausted ? ". Se agotó: el caso en curso y los siguientes quedaron bloqueados, y se conservaron los resultados obtenidos." : ""}
+        <li className="telemetry-card" data-test-id="execution-budget">
+          <strong>
+            <Cpu size={13} aria-hidden="true" />
+            Presupuesto de tokens:
+          </strong>{" "}
+          {formatTokens(budget.used)} de {formatTokens(budget.budget)} ({budget.percent} %)
+          {budget.exhausted
+            ? ". Se agotó: el caso en curso y los siguientes quedaron bloqueados, y se conservaron los resultados obtenidos."
+            : ""}
+          <progress className="budget-meter" max={100} value={budget.percent} aria-hidden="true" />
         </li>
       )}
-      <li data-test-id="execution-exploration">
-        <strong>Exploración de la aplicación:</strong> {EXPLORATION_LABEL[run.progress.exploration]}
+      <li className="telemetry-card" data-test-id="execution-exploration">
+        <strong>
+          <Globe size={13} aria-hidden="true" />
+          Exploración de la aplicación:
+        </strong>{" "}
+        {EXPLORATION_LABEL[run.progress.exploration]}
         {run.progress.exploration === "ok" ? ` (${run.progress.pagesExplored} páginas leídas)` : ""}
       </li>
-      <li>
-        <strong>Navegador visible:</strong> {run.headed ? "sí" : "no"}
+      <li className="telemetry-card">
+        <strong>
+          <Eye size={13} aria-hidden="true" />
+          Navegador visible:
+        </strong>{" "}
+        {run.headed ? "sí" : "no"}
       </li>
     </ul>
   );
 }
 
-/** The "Ejecución" view (X-22): progress while the run goes on, then the result and the exports (X-23). */
 export function ExecutionTab() {
   const { runs, clock } = useSessionApi();
   const state = useRunState();
@@ -223,7 +304,13 @@ export function ExecutionTab() {
     if (run === null) {
       return;
     }
-    const input = { run, baseUrl: view.baseUrl, source: view.source, editedCaseIds: view.editedCaseIds, exportedAt: new Date(clock.now()) };
+    const input = {
+      run,
+      baseUrl: view.baseUrl,
+      source: view.source,
+      editedCaseIds: view.editedCaseIds,
+      exportedAt: new Date(clock.now()),
+    };
     const fileName = runExportFileName(kind, input.exportedAt);
     if (kind === "spec") {
       const spec = buildPlaywrightSpecFile(input);
@@ -252,7 +339,12 @@ export function ExecutionTab() {
       {view.connection === "lost" ? (
         <div className="notice notice-warning" role="alert" data-test-id="execution-connection-lost">
           <p>{CONNECTION_LOST_MESSAGE}</p>
-          <button type="button" className="button button-small button-secondary" data-test-id="execution-retry" onClick={() => runs.controller.retryConnection()}>
+          <button
+            type="button"
+            className="button button-small button-secondary"
+            data-test-id="execution-retry"
+            onClick={() => runs.controller.retryConnection()}
+          >
             Reintentar
           </button>
         </div>
@@ -269,7 +361,8 @@ export function ExecutionTab() {
       )}
 
       {run === null ? (
-        <p role="status" data-test-id="execution-starting">
+        <p role="status" className="processing-status" data-test-id="execution-starting">
+          <span className="spinner" aria-hidden="true" />
           Iniciando la ejecución…
         </p>
       ) : (
@@ -285,9 +378,12 @@ export function ExecutionTab() {
             data-test-id="execution-cancel"
             onClick={() => runs.controller.cancel()}
           >
+            <XCircle size={15} aria-hidden="true" />
             {view.cancelling ? "Cancelando…" : "Cancelar la ejecución"}
           </button>
-          <span className="hint">Al cancelar, el navegador se cierra en unos segundos y se conservan los resultados ya obtenidos.</span>
+          <span className="hint">
+            Al cancelar, el navegador se cierra en unos segundos y se conservan los resultados ya obtenidos.
+          </span>
         </div>
       ) : null}
 
@@ -300,8 +396,14 @@ export function ExecutionTab() {
       )}
 
       {finished && run !== null ? (
-        <section aria-labelledby="execution-export-heading" data-test-id="execution-export">
-          <h3 id="execution-export-heading">Exportar</h3>
+        <section
+          className="execution-export-card"
+          aria-labelledby="execution-export-heading"
+          data-test-id="execution-export"
+        >
+          <h3 id="execution-export-heading" className="panel-title">
+            Exportar entregables de ejecución
+          </h3>
           <div className="button-row">
             <button
               type="button"
@@ -310,22 +412,42 @@ export function ExecutionTab() {
               data-test-id="execution-export-spec"
               onClick={() => download("spec")}
             >
+              <FileCode size={15} aria-hidden="true" />
               Descargar script de Playwright
             </button>
-            <button type="button" className="button button-secondary" data-test-id="execution-export-json" onClick={() => download("json")}>
+            <button
+              type="button"
+              className="button button-secondary"
+              data-test-id="execution-export-json"
+              onClick={() => download("json")}
+            >
+              <FileJson size={15} aria-hidden="true" />
               Descargar informe (JSON)
             </button>
-            <button type="button" className="button button-secondary" data-test-id="execution-export-txt" onClick={() => download("txt")}>
+            <button
+              type="button"
+              className="button button-secondary"
+              data-test-id="execution-export-txt"
+              onClick={() => download("txt")}
+            >
+              <FileText size={15} aria-hidden="true" />
               Descargar informe (texto)
             </button>
-            <button type="button" className="button button-secondary" data-test-id="execution-run-again" onClick={() => runs.controller.openConfig()}>
+            <button
+              type="button"
+              className="button button-secondary"
+              data-test-id="execution-run-again"
+              onClick={() => runs.controller.openConfig()}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
               Ejecutar de nuevo
             </button>
           </div>
           <p className="hint">
-            El script se escribe con lo que el agente hizo y funcionó, más las comprobaciones que el ejecutor aceptó (sin las propuestas
-            rechazadas), y lee los datos de prueba de variables de entorno <code>TEST_DATA_NOMBRE</code>: no contiene ningún valor.
-            Ambos archivos se generan en este navegador y dicen que todo veredicto está pendiente de revisión humana.
+            El script se escribe con lo que el agente hizo y funcionó, más las comprobaciones que el ejecutor aceptó (sin
+            las propuestas rechazadas), y lee los datos de prueba de variables de entorno <code>TEST_DATA_NOMBRE</code>:
+            no contiene ningún valor. Ambos archivos se generan en este navegador y dicen que todo veredicto está
+            pendiente de revisión humana.
           </p>
           <p role="status" className="muted" data-test-id="execution-export-status">
             {exportStatus}
