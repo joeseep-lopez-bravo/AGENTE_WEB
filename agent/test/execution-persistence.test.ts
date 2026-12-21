@@ -199,9 +199,10 @@ describe("decideGiveUp: when a cannot_continue is accepted (X-69)", () => {
   const page = `URL: ${BASE_URL}\nTITLE: Shop\n- button "Go"`;
   const covered = `URL: ${BASE_URL}\n${OVERLAY_NOTICE}\n- text "×"`;
 
-  it("is accepted at once on a robot wall or a site error page", () => {
-    expect(decideGiveUp({ trace: [], tracker, observation: `${page}\n${BOT_WALL_NOTICE}`, refused: 0 })).toEqual({ accept: true, why: "wall" });
+  it("is accepted at once on a site error page, but not on a robot wall", () => {
     expect(decideGiveUp({ trace: [], tracker, observation: `${page}\n${SITE_ERROR_NOTICE}`, refused: 0 })).toEqual({ accept: true, why: "wall" });
+    expect(decideGiveUp({ trace: [], tracker, observation: `${page}\n${BOT_WALL_NOTICE}`, refused: 0 }).accept).toBe(false);
+    expect(decideGiveUp({ trace: [], tracker, observation: `${page}\n${BOT_WALL_NOTICE}`, refused: 2 })).toEqual({ accept: true, why: "insisted" });
   });
 
   it(`is accepted at once after ${MIN_ACTIONS_TO_GIVE_UP} executed actions, and not after ${MIN_ACTIONS_TO_GIVE_UP - 1}`, () => {
@@ -443,17 +444,21 @@ describe("give-up policy in the loop (X-69, X-72)", () => {
     expect(result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("Formas que probó: clic por nombre (rol)") });
   });
 
-  it("a robot wall or a site error ends the case at once, and the reason says what the page is", async () => {
-    for (const [notice, sentence] of [
-      [BOT_WALL_NOTICE, "verificación de robots"],
-      [SITE_ERROR_NOTICE, "error del sitio"],
-    ] as const) {
-      const { driver } = fakeDriver({ snapshotText: () => `URL: ${BASE_URL}\n${notice}\nCONTENT:\n- link "Inicio"` });
-      const { client, calls } = scriptedClient([giveUp]);
-      const result = await runCases(options(driver, client));
-      expect(calls).toHaveLength(1);
-      expect(result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining(sentence) });
-    }
+  it("a site error ends the case at once, and the reason says what the page is", async () => {
+    const { driver } = fakeDriver({ snapshotText: () => `URL: ${BASE_URL}\n${SITE_ERROR_NOTICE}\nCONTENT:\n- link "Inicio"` });
+    const { client, calls } = scriptedClient([giveUp]);
+    const result = await runCases(options(driver, client));
+    expect(calls).toHaveLength(1);
+    expect(result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("error del sitio") });
+  });
+
+  it("a robot wall does not end the case: the agent is sent back twice and can keep working", async () => {
+    const { driver } = fakeDriver({ snapshotText: () => `URL: ${BASE_URL}\n${BOT_WALL_NOTICE}\nCONTENT:\n- link "Inicio"` });
+    const { client, calls } = scriptedClient([giveUp]);
+    const result = await runCases(options(driver, client));
+    expect(calls).toHaveLength(3);
+    expect(result.cases[0]!.trace.filter((item) => item.action === "give_up")).toHaveLength(2);
+    expect(result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("verificación de robots") });
   });
 
   it("the place was reached but the thing is not there: asked for a check, the case is FAILED, not blocked, and says what the page shows (X-72)", async () => {

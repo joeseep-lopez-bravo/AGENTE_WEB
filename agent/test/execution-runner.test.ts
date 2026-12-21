@@ -627,12 +627,12 @@ describe("runCases: what the agent may not do (X-48, X-29)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a robot wall ends the case at once as blocked, with the agent's words, the ways it tried and what the page is (X-69)", async () => {
+  it("a robot wall is not a stop by itself: the first cannot_continue is refused, and the one accepted later still says what the page is (X-69)", async () => {
     const { driver } = fakeDriver({ snapshotText: () => `URL: ${BASE_URL}\nTITLE: Shop\n${BOT_WALL_NOTICE}\nCONTENT:\n- link "Help"` });
     const { client, calls } = scriptedClient([act({ action: "click", advances: 1, target: { role: "link", name: "Help" } }), cannotContinue("La página pide resolver un captcha.")]);
     const result = await runCases(options(driver, client));
-    // Accepted on the first answer: no pushback, so exactly two decisions.
-    expect(calls).toHaveLength(2);
+    // Sent back twice, accepted on the third answer: the click plus three cannot_continue decisions.
+    expect(calls).toHaveLength(4);
     expect(result.cases[0]).toMatchObject({ verdict: "blocked" });
     expect(result.cases[0]!.reason).toBe(
       "El agente no pudo continuar: La página pide resolver un captcha. Formas que probó: clic por nombre (rol). La página parece una verificación de robots (CAPTCHA).",

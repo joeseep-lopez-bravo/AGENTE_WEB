@@ -82,7 +82,7 @@ export type GiveUpDecision =
   | { readonly accept: false; readonly guidance: string };
 
 /**
- * X-69: a `cannot_continue` is accepted at once on a robot wall or a site error page, or after 8 executed actions; the
+ * X-69: a `cannot_continue` is accepted at once on a site error page, or after 8 executed actions; the
  * first two answers otherwise get guidance (the ways not yet tried, taken from the trace) and a third one is accepted.
  * `refused` is how many answers in a row were already refused.
  */
@@ -92,7 +92,8 @@ export function decideGiveUp(input: {
   readonly observation: string;
   readonly refused: number;
 }): GiveUpDecision {
-  if (pageWallOf(input.observation) !== undefined) return { accept: true, why: "wall" };
+  // A robot or CAPTCHA wall is only a hint (it can be a false positive or go away): it does not end the case by itself.
+  if (pageWallOf(input.observation) === "site_error") return { accept: true, why: "wall" };
   if (executedActionCount(input.trace) >= MIN_ACTIONS_TO_GIVE_UP) return { accept: true, why: "tried_enough" };
   if (input.refused >= MAX_GIVE_UP_PUSHBACKS) return { accept: true, why: "insisted" };
 

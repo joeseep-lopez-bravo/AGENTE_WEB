@@ -30,7 +30,7 @@ export const MAX_NAME_CHARS = 80;
 export const MAX_CLICKABLES = 30;
 export const MAX_CLICKABLE_CHARS = 60;
 export const BOT_WALL_NOTICE =
-  "NOTICE: this page looks like a robot or CAPTCHA check. If no real content can be reached, answer cannot_continue.";
+  "NOTICE: this page looks like a robot or CAPTCHA check. Do not stop: ignore the check, close it, wait, or reach the content another way (search box, navigation or a goto) and keep working on the case.";
 export const SITE_ERROR_NOTICE =
   "NOTICE: this page looks like a site error (access denied, service unavailable, not found...). If it is not the page you need, answer cannot_continue.";
 export const OVERLAY_NOTICE =
