@@ -119,6 +119,11 @@ const MIN_BARE_LENGTH = 4;
 
 const QUOTED = /"[^"\n]*"|“[^”\n]*”|«[^»\n]*»|`[^`\n]*`/g;
 const PLACEHOLDER_SEGMENT = /\{\{[^{}]*\}\}/g;
+/** A scenario-outline parameter, `<name>`: the Gherkin spelling of a placeholder. */
+const PARAMETER_SEGMENT = /<[^<>\s]{1,40}>/g;
+
+/** How a name is written in a step: `{{name}}` for the executor and for plain cases, `<name>` in a Gherkin scenario outline. */
+export type PlaceholderStyle = "braces" | "angle";
 
 const unquote = (piece: string): string => piece.slice(1, -1).trim();
 
@@ -149,12 +154,20 @@ function replaceBare(text: string, value: string, replacement: string): { text: 
 }
 
 /**
- * Replaces `value` by `{{name}}` in a text. Placeholders already there are never touched. A quoted piece that is exactly the
- * value becomes the placeholder (the quotes only marked what was typed), when `quoted` allows it; any other quoted piece is a
- * verbatim text and stays as it is. Outside the quotes, whole-token occurrences of a value of 4 or more characters.
+ * Replaces `value` by `{{name}}` (or `<name>` with the `angle` style) in a text. Placeholders already there are never touched.
+ * A quoted piece that is exactly the value becomes the placeholder (the quotes only marked what was typed), when `quoted`
+ * allows it; any other quoted piece is a verbatim text and stays as it is. Outside the quotes, whole-token occurrences of a
+ * value of 4 or more characters.
  */
-export function replaceValueByName(text: string, value: string, name: string, options: { readonly quoted: boolean }): { text: string; count: number } {
-  const placeholder = `{{${name}}}`;
+export function replaceValueByName(
+  text: string,
+  value: string,
+  name: string,
+  options: { readonly quoted: boolean; readonly style?: PlaceholderStyle },
+): { text: string; count: number } {
+  const angle = options.style === "angle";
+  const placeholder = angle ? `<${name}>` : `{{${name}}}`;
+  const segment = angle ? PARAMETER_SEGMENT : PLACEHOLDER_SEGMENT;
   let count = 0;
   const handlePlain = (plain: string): string => {
     const done = replaceBare(plain, value, placeholder);
@@ -179,7 +192,7 @@ export function replaceValueByName(text: string, value: string, name: string, op
   };
   let out = "";
   let from = 0;
-  for (const match of text.matchAll(PLACEHOLDER_SEGMENT)) {
+  for (const match of text.matchAll(segment)) {
     const at = match.index ?? 0;
     out += handleQuotedAndPlain(text.slice(from, at)) + match[0];
     from = at + match[0].length;
@@ -368,4 +381,193 @@ export function linkTestData<T extends LinkableCase>(cases: readonly T[], option
     return next;
   });
   return { cases: linked, changedIds };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Linking the data of a Gherkin case
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The same convention for a case written in Gherkin: a value typed into the application is a `<name>` parameter of the
+ * scenario, even with one single value (an outline with ONE row). The name is the one the test-data panel proposes
+ * (`slugTestDataName`), so the panel fills the first row by name. What the model did not do, this does, by code and only with
+ * what the input states: a value typed in a `when` step that the story, the criteria, the context or the answers write
+ * verbatim becomes a parameter and its first row; a typed value the input does not state is never invented, it is reported.
+ */
+export interface GherkinLinkInput {
+  readonly given: readonly string[];
+  readonly when: readonly string[];
+  readonly then: readonly string[];
+  readonly columns: readonly string[];
+  /** The rows as written: a row whose width is not the number of columns is left as it is. */
+  readonly rows: ReadonlyArray<readonly string[]>;
+}
+
+export interface GherkinLinkResult {
+  readonly given: string[];
+  readonly when: string[];
+  readonly columns: string[];
+  readonly rows: string[][];
+  /** Quoted values typed by a step that the input does not state: kept in the step, never turned into data. */
+  readonly unverified: string[];
+}
+
+const stripMarks = (value: string): string => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+
+/** Words that join or introduce, never name a datum: the word before a value is its label only when it is none of these. */
+const NOT_A_LABEL = new Set(
+  (
+    "con de del en a al por para como y e o u ni que es son is are as with using usando utilizando in into on of for to and or the " +
+    "ingresa ingresar introduce introducir escribe escribir teclea digita usa usar utiliza entra inicia iniciar selecciona seleccionar elige busca buscar completa rellena " +
+    "enter enters type types use uses select selects search searches fill fills choose chooses login logs sign signs " +
+    "valor valores value values dato datos data texto text"
+  ).split(" "),
+);
+const DETERMINERS = new Set("el la los las un una unos unas su sus mi mis the a an my your this este esta".split(" "));
+/** A word that says the quoted piece after it is something the user sees or presses, not something typed. */
+const NOT_TYPED_CONTEXT = new Set(
+  (
+    "boton button enlace link vinculo pestana tab menu icono icon campo field casilla checkbox opcion option desplegable dropdown " +
+    "clic click pulsa pulsar presiona presionar press taps toca abre abrir open navega visita visits va goes titulo heading encabezado " +
+    "ve ver ves lee leer observa verifica comprueba see sees read reads check checks verify verifies muestra mostrar show shows displays aparece appears"
+  ).split(" "),
+);
+
+const WORDS_AND_MARKS = /[\p{L}\p{N}_]+|[,;.:=()¿?¡!]/gu;
+
+/** The datum a text ends with: the last word before a value (`el usuario "x"` -> `usuario`), or `null` when that word names nothing. */
+function labelBefore(before: string): string | null {
+  const tokens = [...before.matchAll(WORDS_AND_MARKS)].map((match) => match[0]);
+  let at = tokens.length - 1;
+  while (at >= 0 && (tokens[at] === ":" || tokens[at] === "=")) at -= 1;
+  while (at >= 0 && DETERMINERS.has(stripMarks(tokens[at] ?? ""))) at -= 1;
+  const word = at >= 0 ? (tokens[at] ?? "") : "";
+  if (word === "" || !/^[\p{L}]/u.test(word) || NOT_A_LABEL.has(stripMarks(word)) || NOT_TYPED_CONTEXT.has(stripMarks(word))) return null;
+  return slugTestDataName(word);
+}
+
+/** The label the input gives a value: the word before it where it is quoted (`la contraseña "secret_sauce"`). */
+function labelInCorpus(value: string, corpus: string): string | null {
+  const text = collapse(corpus);
+  for (const match of text.matchAll(QUOTED)) {
+    if (unquote(match[0]) !== value) continue;
+    const label = labelBefore(text.slice(0, match.index ?? 0));
+    if (label !== null) return label;
+  }
+  return null;
+}
+
+interface TypedLiteral {
+  readonly value: string;
+  readonly before: string;
+  readonly quoted: boolean;
+  readonly at: number;
+}
+
+const BARE_IDENTIFIER = /(?<![\p{L}\p{N}_@./-])(?:[\p{L}\p{N}._+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+|[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+)(?![\p{L}\p{N}_@])/gu;
+const blank = (text: string, pattern: RegExp): string => text.replace(pattern, (whole) => " ".repeat(whole.length));
+
+/**
+ * The values a step seems to type: a quoted piece that does not come after a word like "button" or "click" (it is what the user
+ * sees or presses), and a bare identifier (`standard_user`, `ana@mail.com`). Placeholders and addresses are never values.
+ */
+function typedLiterals(text: string): TypedLiteral[] {
+  const found: TypedLiteral[] = [];
+  for (const match of text.matchAll(QUOTED)) {
+    const at = match.index ?? 0;
+    const value = unquote(match[0]);
+    const lastWords = [...text.slice(0, at).matchAll(/[\p{L}\p{N}_]+/gu)].map((word) => stripMarks(word[0])).slice(-3);
+    // A sentence is a message the user reads, not a value the user types.
+    const isSentence = value.split(/\s+/).length > 4 || (/\s/.test(value) && /[:!?]|\.$/.test(value));
+    if (value === "" || value.length > 60 || isSentence || /[<>{}]/.test(value) || !/[\p{L}\p{N}]/u.test(value) || /^(?:https?:\/\/|www\.|\/)/i.test(value)) continue;
+    if (lastWords.some((word) => NOT_TYPED_CONTEXT.has(word))) continue;
+    found.push({ value, before: text.slice(0, at), quoted: true, at });
+  }
+  const plain = blank(blank(blank(text, QUOTED), PARAMETER_SEGMENT), PLACEHOLDER_SEGMENT);
+  for (const match of plain.matchAll(BARE_IDENTIFIER)) {
+    const at = match.index ?? 0;
+    if (/^(?:https?:|www\.)/i.test(match[0])) continue;
+    found.push({ value: match[0], before: text.slice(0, at), quoted: false, at });
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
+
+const parametersIn = (text: string): string[] => [...text.matchAll(PARAMETER_SEGMENT)].map((match) => match[0].slice(1, -1));
+
+/**
+ * Links the typed values of a Gherkin case with its Examples table, by name. Pure and idempotent: once a value is a parameter
+ * a second pass finds nothing to change. Only the given and when steps are read and written; the then steps are outcomes and
+ * keep their quoted texts. Never throws.
+ */
+export function linkGherkinData(input: GherkinLinkInput, options: { readonly corpus: string }): GherkinLinkResult {
+  let given = [...input.given];
+  let when = [...input.when];
+  const columns = [...input.columns];
+  const rows = input.rows.map((row) => [...row]);
+  const wide = rows.map((row) => row.length === columns.length);
+  const unverified: string[] = [];
+  const named = new Map<string, string>();
+
+  const columnOf = (name: string): number => columns.findIndex((column) => (slugTestDataName(column) ?? column) === name);
+  const taken = (): Set<string> => new Set([...columns.map((column) => slugTestDataName(column) ?? column), ...[...given, ...when, ...input.then].flatMap(parametersIn)]);
+  const replaceEverywhere = (value: string, name: string): void => {
+    const apply = (lines: string[]): string[] => lines.map((line) => replaceValueByName(line, value, name, { quoted: true, style: "angle" }).text);
+    given = apply(given);
+    when = apply(when);
+  };
+  const cellsOf = (index: number): string[] => rows.flatMap((row, position) => (wide[position] === true ? [row[index] ?? ""] : []));
+  const freshName = (base: string): string => {
+    const used = taken();
+    let name = fitTestDataName(base, "_2");
+    for (let counter = 3; used.has(name); counter += 1) name = fitTestDataName(base, `_${counter}`);
+    return name;
+  };
+
+  // 1. A value the model's own table holds that a step still writes literally: the step uses the column.
+  columns.forEach((column, index) => {
+    const name = slugTestDataName(column);
+    if (name === null) return;
+    for (const value of new Set(cellsOf(index).filter((cell) => cell !== ""))) replaceEverywhere(value, name);
+  });
+
+  // 2. A value a when step types that the input states becomes a parameter, with its column and its first row.
+  const seen = new Set<string>();
+  for (const step of when) {
+    for (const literal of typedLiterals(step)) {
+      if (seen.has(literal.value)) continue;
+      seen.add(literal.value);
+      if (!occursAsToken(literal.value, options.corpus)) {
+        if (literal.quoted) unverified.push(literal.value);
+        continue;
+      }
+      let name = named.get(literal.value);
+      if (name === undefined) {
+        const base = labelBefore(literal.before) ?? labelInCorpus(literal.value, options.corpus) ?? "dato";
+        const existing = columnOf(base);
+        // The column of that name holds this very datum, or nothing yet: it is the same datum. Otherwise the name is taken.
+        const isTaken = existing !== -1 ? !cellsOf(existing).every((cell) => cell === "" || cell === literal.value) : taken().has(base);
+        name = isTaken ? freshName(base) : base;
+        named.set(literal.value, name);
+      }
+      const index = columnOf(name);
+      if (index === -1) {
+        columns.push(name);
+        if (rows.length === 0) {
+          rows.push([]);
+          wide.push(true);
+        }
+        rows.forEach((row, position) => {
+          if (wide[position] !== true) return;
+          while (row.length < columns.length - 1) row.push("");
+          row.push(literal.value);
+        });
+      } else {
+        rows.forEach((row, position) => {
+          if (wide[position] === true && (row[index] ?? "") === "") row[index] = literal.value;
+        });
+      }
+      replaceEverywhere(literal.value, name);
+    }
+  }
+  return { given, when, columns, rows, unverified };
 }

@@ -6,6 +6,8 @@ import {
   fromRunPlaceholders,
   joinThen,
   leadingKeyword,
+  linkGherkinData,
+  slugTestDataName,
   type GherkinCase,
   type GherkinCheckCode,
   type ReviewRequest,
@@ -87,9 +89,13 @@ export function isVerbatim(cell: string, corpus: string): boolean {
 
 const stripAccents = (value: string): string => value.normalize("NFD").replace(/\p{M}/gu, "");
 
-/** `Nombre de usuario` or `UserName` -> `nombre_de_usuario`, `username`: the shape of a parameter. */
+/**
+ * `Nombre de usuario` or `UserName` -> `nombre_de_usuario`, `username`: the shape of a parameter. It is the very name the
+ * test-data panel gives a label (`slugTestDataName`, shared through the contract), so a column and its datum are called alike.
+ * `""` when nothing usable is left.
+ */
 export function canonicalName(value: string): string {
-  return stripAccents(value).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+  return slugTestDataName(value) ?? "";
 }
 
 const PARAM = /<([^<>\s]{1,40})>/g;
@@ -144,6 +150,12 @@ function thenRestatesAction(then: readonly string[], when: readonly string[]): s
 
 const missingDataNote = (language: GherkinLanguage, columns: readonly string[]): string =>
   language === "es" ? `Faltan datos en la tabla de ejemplos: ${columns.join(", ")}.` : `Data is missing in the examples table: ${columns.join(", ")}.`;
+const unverifiedValueNote = (language: GherkinLanguage, values: readonly string[]): string => {
+  const quoted = values.map((value) => `"${value}"`).join(", ");
+  return language === "es"
+    ? `Un paso usa un valor que la historia no indica: ${quoted}. Conviene escribirlo como dato en la tabla de ejemplos.`
+    : `A step uses a value the story does not state: ${quoted}. It belongs in the examples table as data.`;
+};
 const noThenNote = (language: GherkinLanguage): string => (language === "es" ? "El Gherkin no tiene ningún paso Entonces." : "The Gherkin has no Then step.");
 
 /**
@@ -185,9 +197,24 @@ export function prepareGherkinCase(raw: RawCase, key: string, context: GherkinCo
       return line.slice(0, GHERKIN_LIMITS.maxStepLength);
     });
   };
-  const given = list("given");
-  const when = list("when");
   const then = list("then");
+
+  // The data by name: a value a step types and the input states becomes a parameter with its column and first row.
+  const rawExamples = typeof source["examples"] === "object" && source["examples"] !== null && !Array.isArray(source["examples"]) ? (source["examples"] as Record<string, unknown>) : undefined;
+  const cellText = (cell: unknown): string => collapse(typeof cell === "string" ? cell : typeof cell === "number" ? String(cell) : "");
+  const linked = linkGherkinData(
+    {
+      given: list("given"),
+      when: list("when"),
+      then,
+      columns: stringList(rawExamples?.["columns"]).map((column) => (typeof column === "string" ? column : "")),
+      rows: stringList(rawExamples?.["rows"]).map((row) => (Array.isArray(row) ? row.map(cellText) : [])),
+    },
+    { corpus: context.corpus },
+  );
+  const given = linked.given;
+  const when = linked.when;
+  const unverifiedNote = linked.unverified.length > 0 ? [unverifiedValueNote(context.language, linked.unverified)] : [];
   if (when.length === 0) issue("gherkin_missing_when", "the case has no when step");
   if (then.length === 0) issue("gherkin_missing_then", "the case has no then step");
 
@@ -204,9 +231,8 @@ export function prepareGherkinCase(raw: RawCase, key: string, context: GherkinCo
 
   // 3. The Examples table.
   const used = [...new Set([...given, ...when, ...then].flatMap(paramsIn))];
-  const rawExamples = typeof source["examples"] === "object" && source["examples"] !== null && !Array.isArray(source["examples"]) ? (source["examples"] as Record<string, unknown>) : undefined;
-  const rawColumns = stringList(rawExamples?.["columns"]);
-  const rawRows = stringList(rawExamples?.["rows"]);
+  const rawColumns: unknown[] = linked.columns;
+  const rawRows: unknown[] = linked.rows;
 
   const kept: Array<{ name: string; index: number }> = [];
   rawColumns.forEach((column, index) => {
@@ -267,7 +293,7 @@ export function prepareGherkinCase(raw: RawCase, key: string, context: GherkinCo
     issues,
     emptiedCells,
     missingData,
-    fields: { preconditions: derived.preconditions, steps: derived.steps, expectedResult: derived.expectedResult, testData: derived.testData, missingInformation: [...ownMissing, ...note] },
+    fields: { preconditions: derived.preconditions, steps: derived.steps, expectedResult: derived.expectedResult, testData: derived.testData, missingInformation: [...ownMissing, ...note, ...unverifiedNote] },
   };
 }
 

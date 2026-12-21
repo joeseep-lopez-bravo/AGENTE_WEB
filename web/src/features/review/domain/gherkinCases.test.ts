@@ -27,6 +27,7 @@ import {
   type ExamplesTable,
 } from "./gherkinCases";
 import { createReviewState, setDecision } from "./reviewState";
+import { suggestTestData } from "./testDataSuggestions";
 import { parseMarkdownCases } from "./savedCasesMarkdown";
 import { parseSavedCases } from "./savedCases";
 import { validateRunForm } from "./execution";
@@ -73,6 +74,24 @@ describe("the block of a case: keywords by language", () => {
 });
 
 describe("the Examples table the person sees (G-13)", () => {
+  it("a generated outline with the panel's column names takes the first row from the saved data (usuario / contrasena)", () => {
+    // What the agent writes now: columns are the names the panel proposes, the cells the story does not state are empty.
+    const generated = gherkinCase("TC-007", {
+      given: [],
+      when: ["el cliente inicia sesión con <usuario> y <contrasena>"],
+      then: ["se muestra el catálogo"],
+      examples: { columns: ["usuario", "contrasena"], rows: [["", ""]] },
+    });
+    // The panel proposes exactly those names for the data the case states (its lines are derived from the columns).
+    const stated = gherkinCase("TC-007", { ...generated.gherkin!, examples: { columns: ["usuario", "contrasena"], rows: [["standard_user", "secret_sauce"]] } });
+    expect(suggestTestData([stated]).suggestions.map((entry) => [entry.name, entry.value])).toEqual([["usuario", "standard_user"], ["contrasena", "secret_sauce"]]);
+    const table = effectiveExamples(generated, {}, [
+      { name: "usuario", value: "standard_user" },
+      { name: "contrasena", value: "secret_sauce" },
+    ]);
+    expect(table!.rows).toEqual([["standard_user", "secret_sauce"]]);
+  });
+
   it("is the case's own table, with the first row completed by the execution test data of the same name, only where the cell is empty", () => {
     const table = effectiveExamples(OUTLINE_CASE, {}, [
       { name: "usuario", value: "IGNORED-because-the-cell-has-a-value" },
