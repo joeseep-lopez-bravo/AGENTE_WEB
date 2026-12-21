@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GherkinCaseSchema } from "./gherkin.js";
 import { MAX_ASKED_QUESTIONS, MAX_ASKED_QUESTION_LENGTH, MAX_ROUND } from "./rounds.js";
 
 export const CONTRACT_VERSION = "0.6.0" as const;
@@ -7,7 +8,8 @@ export const CONTRACT_VERSION = "0.6.0" as const;
  * added optional fields, v0.4.0 added the execution operations, v0.5.0 replaces them with the adaptive loop
  * (`decideNextAction`) and its run shapes, and v0.6.0 adds the two-stage case design (coverage items, `coverageItemId`
  * and `riskLevel` on a case, and the knowledge and coverage summary in `meta`), all optional. The review, improve and
- * verify shapes did not change.
+ * verify shapes did not change. The Gherkin cases (`gherkin` on a request, a test case and the meta) are one more optional
+ * field of the same kind: additive, so the version stays 0.6.0 and no pinned export changes.
  */
 export const SUPPORTED_CONTRACT_VERSIONS = ["0.2.0", "0.3.0", "0.4.0", "0.5.0", CONTRACT_VERSION] as const;
 const ContractVersionSchema = z.enum(SUPPORTED_CONTRACT_VERSIONS);
@@ -161,6 +163,11 @@ export const ReviewRequestSchema = z
     askedQuestions: z.array(z.string().trim().min(1).max(MAX_ASKED_QUESTION_LENGTH)).max(MAX_ASKED_QUESTIONS).optional(),
     /** ICA model for this request in every mode. Absent means the configured model. The gate applies to it. */
     model: ModelIdSchema.optional(),
+    /**
+     * Write the test cases in Gherkin (G-01). Only the `cases` mode of the two-stage pipeline uses it; absent or false is
+     * exactly today's behavior (the same prompts, tokens and output). The single-call pipeline ignores it.
+     */
+    gherkin: z.boolean().optional(),
   })
   .superRefine((request, ctx) => {
     const ids = request.acceptanceCriteria.map((criterion) => criterion.id);
@@ -176,6 +183,9 @@ export const ReviewRequestSchema = z
     }
     if (request.mode !== "cases" && request.casesInput !== undefined) {
       ctx.addIssue({ code: "custom", path: ["casesInput"], message: "casesInput is only valid in the cases mode." });
+    }
+    if (request.mode !== "cases" && request.gherkin !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["gherkin"], message: "gherkin is only valid in the cases mode." });
     }
   });
 
@@ -215,6 +225,11 @@ export const TestCaseSchema = z
     coverageItemId: z.string().regex(/^CI-\d{3,}$/).optional(),
     /** The risk of the coverage item the case comes from (v0.6.0). */
     riskLevel: z.enum(TEST_RISK_LEVELS).optional(),
+    /**
+     * The case written in Gherkin (qa-agent-gherkin). It is the source of truth: `preconditions`, `steps`, `expectedResult`
+     * and `testData` are derived from it (`deriveFromGherkin`). Absent on a case that was not written in Gherkin.
+     */
+    gherkin: GherkinCaseSchema.optional(),
   })
   .superRefine((testCase, ctx) => {
     const hasDependencies = (testCase.dependsOn?.length ?? 0) > 0;
@@ -326,6 +341,8 @@ export const ResponseMetaSchema = z.strictObject({
   /** The coverage items of the test analysis, in canonical order. */
   coverageItems: z.array(CoverageItemSchema).optional(),
   coverage: CoverageSummarySchema.optional(),
+  /** `true` when the cases were written in Gherkin (G-01). Absent otherwise: a response that was not asked for it is unchanged. */
+  gherkin: z.boolean().optional(),
   /** How the call was sampled. `temperatureRejected` means ICA refused the parameter and the call ran without it. */
   sampling: z
     .strictObject({
