@@ -40,6 +40,7 @@ Con los casos listos, el botón **"Ejecutar en la web"** (pestaña Casos de prue
 - El navegador se abre **en el computador donde corre el servidor** y **maximizado**, para que puedas mirarlo.
 - Al terminar, **Exportar entregables de ejecución** ofrece el script de Playwright, el informe en JSON y en texto, y el **informe HTML**: un solo archivo, con cada paso y su imagen, que se abre sin conexión (sin scripts ni recursos externos) y se arma en el navegador, sin modelo. Las imágenes pueden mostrar datos de prueba.
 - Detalle: [requisitos](docs/features/qa-agent-web-execution/requirements.es.md), [servidor](server/README.md) y [web](web/README.md).
+- **Casos en Gherkin (opcional).** Una casilla en el formulario pide los casos como Dado / Cuando / Entonces; los casos con datos son esquemas con tabla de ejemplos que se completa en pantalla, se exportan como `.feature` y se ejecutan **una vez por fila** con su resultado propio. Apagada, todo es idéntico a antes. Detalle en [web](web/README.md#casos-en-gherkin) y [agente](agent/README.md#casos-en-gherkin-g-01-a-g-15).
 
 ## Qué garantiza
 
