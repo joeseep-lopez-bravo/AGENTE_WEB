@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ClipboardCheck, Cpu, FileText, Play } from "lucide-react";
 import {
   EXECUTION_TAB_LABEL,
+  LINK_DATA_BUTTON,
+  LINK_DATA_HINT,
   SAVED_EDIT_HINT,
+  describeLinked,
   describeLoadedTestData,
   describeSavedCounts,
   describeSkippedTestData,
@@ -11,6 +14,7 @@ import {
   effectiveSavedCases,
   isRunActive,
   isSavedCaseEdited,
+  linkSavedCases,
   restoreSavedCase,
   saveSavedEdit,
   type SavedCasesLoad,
@@ -35,6 +39,7 @@ export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
   const runState = useRunState();
   const [confirmingBack, setConfirmingBack] = useState(false);
   const [edits, setEdits] = useState<SavedEdits>({});
+  const [linkMessage, setLinkMessage] = useState("");
   const effectiveCases = useMemo(() => effectiveSavedCases(load.cases, edits), [load.cases, edits]);
   const editedIds = useMemo(
     () => load.cases.filter((testCase) => isSavedCaseEdited(edits, testCase.id)).map((testCase) => testCase.id),
@@ -126,6 +131,30 @@ export function SavedCasesScreen({ load, onBack }: SavedCasesScreenProps) {
       </ul>
 
       <TestDataPanel cases={effectiveCases} />
+
+      <div className="panel">
+        <div className="button-row">
+          <button
+            type="button"
+            className="button button-small button-secondary"
+            data-test-id="saved-link-data"
+            aria-describedby="saved-link-hint"
+            onClick={() => {
+              const outcome = linkSavedCases(load.cases, edits);
+              setEdits(outcome.edits);
+              setLinkMessage(describeLinked(outcome.updated));
+            }}
+          >
+            {LINK_DATA_BUTTON}
+          </button>
+        </div>
+        <p id="saved-link-hint" className="hint" data-test-id="saved-link-hint">
+          {LINK_DATA_HINT}
+        </p>
+        <p role="status" className="muted" data-test-id="saved-link-status">
+          {linkMessage}
+        </p>
+      </div>
 
       <div className="panel">
         <p id="saved-edit-hint" className="hint" data-test-id="saved-edit-hint">

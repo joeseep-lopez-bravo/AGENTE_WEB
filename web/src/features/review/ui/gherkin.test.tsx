@@ -120,7 +120,7 @@ describe("the case card (G-05, G-13)", () => {
     expect(screen.getByTestId("test-case-tc-001-gherkin-line-1")).toHaveTextContent("Dado la página de inicio de sesión está abierta");
     expect(screen.getByTestId("test-case-tc-001-gherkin-line-2")).toHaveTextContent("Cuando el usuario inicia sesión con <usuario> y <clave>");
     // The derived fields stay in the case, with the executor's {{name}}.
-    expect(screen.getByText("el usuario inicia sesión con {{usuario}} y {{clave}}")).toBeInTheDocument();
+    expect(screen.getByTestId("test-case-tc-001-steps")).toHaveTextContent("el usuario inicia sesión con {{usuario}} y {{clave}}");
     // An empty cell is marked with words, and has an accessible name.
     expect(screen.getByTestId("test-case-tc-001-examples-missing-1-mensaje")).toHaveTextContent("falta dato");
     expect(screen.getByLabelText("mensaje, fila 1")).toBeInTheDocument();

@@ -11,17 +11,18 @@ import {
   coverageOf,
   describeNotAdded,
   effectiveExamples,
+  neededNames,
   suggestTestData,
   validateTestDataRows,
   type RowErrors,
   type SuggestedTestData,
 } from "../index";
 import { useAnnounce, useExamples, useTestData } from "./context";
-import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
+import { TestDataEditor, newTestDataRow, useTestDataRows } from "./TestDataEditor";
 
 interface TestDataPanelProps {
-  /** The cases the person sees, edited versions included (X-91). A case with an Examples table counts its columns as data (G-13). */
-  readonly cases: readonly Pick<TestCase, "id" | "testData" | "gherkin">[];
+  /** The cases the person sees, edited versions included (X-91). Their steps say which names they type; a case with an Examples table counts its columns as data (G-13). */
+  readonly cases: readonly Pick<TestCase, "id" | "testData" | "gherkin" | "steps">[];
 }
 
 export const TEST_DATA_REQUEST = "Indique los datos que usarán los casos al ejecutarse: por ejemplo usuario y contraseña.";
@@ -47,16 +48,27 @@ export function TestDataPanel({ cases }: TestDataPanelProps) {
     const table = effectiveExamples(testCase, typed, entries);
     return table === undefined ? [] : [{ id: testCase.id, table, missing: columnsWithMissingData(table) }];
   });
-  // Only the lines matter: a case edit that does not touch them keeps the same result.
-  const linesKey = JSON.stringify(cases.map((testCase) => [testCase.id, testCase.testData]));
+  // Only the lines and the steps matter: a case edit that does not touch them keeps the same result.
+  const linesKey = JSON.stringify(cases.map((testCase) => [testCase.id, testCase.testData, testCase.steps]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const found = useMemo(() => suggestTestData(cases, entries), [linesKey, entries]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const coverage = useMemo(() => coverageOf(cases, entries), [linesKey, entries]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const neededAll = useMemo(() => neededNames(cases, entries), [linesKey, entries]);
+  // A name the suggestions already offer with its value is not listed twice.
+  const needed = neededAll.filter((item) => !found.suggestions.some((suggestion) => suggestion.name === item.name));
   const errors: Readonly<Record<string, RowErrors>> = useMemo(() => validateTestDataRows(rows).rowErrors, [rows]);
   const withData = coverage.filter((item) => item.total > 0);
   const withoutData = coverage.length - withData.length;
   const missing = found.suggestions.filter((item) => !item.covered);
+
+  /** Adds a row with the name the cases use and no value yet: the person types the value in it. */
+  const addNeeded = (name: string) => {
+    if (rows.some((row) => row.name.trim() === name)) return;
+    setRows([...rows, newTestDataRow(name, "")]);
+    announce(`Se agregó el dato ${name}. Escriba su valor.`);
+  };
 
   const add = (items: readonly SuggestedTestData[]) => {
     const outcome = addSuggestions(entries, items);
@@ -101,6 +113,32 @@ export function TestDataPanel({ cases }: TestDataPanelProps) {
         errors={errors}
         maxRows={MAX_TEST_DATA_ROWS}
       />
+
+      {needed.length === 0 ? null : (
+        <div data-test-id="test-data-needed">
+          <p className="source-label">Datos que los pasos de los casos nombran y todavía no tienen valor:</p>
+          <ul className="plain-list" aria-label="Datos que faltan por nombre">
+            {needed.map((item) => (
+              <li key={item.name} className="criterion-row" data-test-id={`test-data-needed-${item.name}`}>
+                <span>
+                  <code className="gherkin-param">{`{{${item.name}}}`}</code>
+                  {item.description === undefined ? null : <span className="hint"> {item.description}</span>}{" "}
+                  <span className="hint">({shortCases(item.fromCases)})</span>
+                </span>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  aria-label={`Escribir el valor del dato ${item.name}`}
+                  data-test-id={`test-data-needed-add-${item.name}`}
+                  onClick={() => addNeeded(item.name)}
+                >
+                  Escribir el valor
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {withData.length === 0 ? null : (
         <div data-test-id="test-data-coverage">

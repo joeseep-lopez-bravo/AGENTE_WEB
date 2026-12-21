@@ -115,6 +115,16 @@ La casilla **«Escribir los casos en Gherkin»** del formulario (apagada al abri
 - **Límite que conviene conocer:** el modelo lee el resultado esperado con `{{nombre}}` (no ve los valores). Lo que el resultado esperado cita entre comillas con una columna (por ejemplo `se muestra "<mensaje>"`) lo busca **el ejecutor**, de forma literal, con el valor de la fila; una columna que no está entre comillas no se verifica por su valor, solo por interpretación del resultado esperado.
 - **Demostración** (`?escenarios`): con la casilla marcada, las respuestas de ejemplo convierten los casos a Gherkin y el primero es un esquema con una celda vacía, para ver la tabla y «falta dato». Es solo del modo demostración; la ejecución simulada no separa las filas.
 
+## Datos de prueba por nombre
+
+Los casos nuevos escriben en los pasos los valores que se escriben en la aplicación como `{{nombre}}` (por ejemplo `{{usuario}}`, `{{contrasena}}`) y «Datos de prueba» enlaza cada nombre con su dato (regla completa en el [README del agente](../agent/README.md#datos-de-prueba-por-nombre-en-los-casos-todos-los-casos)).
+
+- **La tarjeta** muestra los nombres como etiquetas de letra monoespaciada en los pasos, las precondiciones, el resultado esperado y las líneas de datos; una línea sin valor dice «falta el valor» y la descripción del dato.
+- **El panel «Datos de prueba de la ejecución»** propone para cada línea enlazada **el mismo nombre que usan los pasos**, con el valor que el caso trae (nunca renombra un nombre que usted ya escribió), y lista aparte «Datos que los pasos de los casos nombran y todavía no tienen valor» con **«Escribir el valor»**, que agrega la fila con el nombre ya puesto. La cobertura por caso cuenta juntos los nombres de los pasos y las líneas; los casos viejos (líneas «Usuario: standard_user» y pasos en prosa) siguen derivando sus nombres de la etiqueta, como antes.
+- **Antes de ejecutar**, el diálogo avisa qué nombres de los casos elegidos no tienen valor («Faltan datos de prueba que los pasos nombran: …»); esos casos quedarán bloqueados, sin abrir el navegador, hasta que escriba un valor.
+- **Casos guardados**: el botón **«Enlazar datos con los pasos»** aplica en memoria (no en el archivo, restaurable por caso) la misma regla determinista a los casos cargados y dice «3 casos actualizados».
+- JSON y Markdown guardan y leen los marcadores tal cual; los valores que usted escribe en el panel solo salen en el archivo con «Incluir los datos de prueba de la ejecución».
+
 ## Ejecutar los casos en la web
 
 Hay **dos entradas** para correr casos en un navegador real, sin que nadie escriba el guion ([requisitos X-01 a X-37](../docs/features/qa-agent-web-execution/requirements.md)). Las dos terminan en el mismo diálogo, el mismo controlador y la misma vista «Ejecución»:

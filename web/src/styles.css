@@ -2449,6 +2449,19 @@ mark {
   font-weight: 700;
 }
 
+/* The name of a datum in a step or in «Datos de prueba»: {{usuario}}, shown as a light monospace chip. */
+code.data-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-small);
+  padding: 0 0.3rem;
+  overflow-wrap: anywhere;
+}
+
 .examples-table-wrap {
   margin: 0.5rem 0 0 1.25rem;
   overflow-x: auto;

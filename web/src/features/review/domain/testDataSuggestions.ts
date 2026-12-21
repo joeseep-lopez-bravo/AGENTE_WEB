@@ -1,9 +1,15 @@
 import { MAX_TEST_DATA_ROWS, MAX_TEST_DATA_VALUE_LENGTH, TEST_DATA_NAME_PATTERN } from "./execution";
+import { caseIdSlug, fitTestDataName, isPendingValue, namesNeededBy, slugTestDataName } from "@contract";
+
+// The same functions the agent uses to write the names in the steps: the panel proposes exactly the names the cases carry.
+export { caseIdSlug, slugTestDataName };
 
 /**
  * Suggestions of execution test data taken from the cases the person sees (qa-agent-web-execution X-91, X-94 to X-97).
- * Pure. A case lists its data as lines of text (`Usuario válido: standard_user`); the line `Label: value` becomes the
- * suggested row `usuario_valido` = `standard_user`. Nothing is added by this module and nothing leaves the page.
+ * Pure. A case lists its data as lines of text. A line `name: value` whose name the steps use as `{{name}}` is LINKED: the
+ * suggestion is that name and that value, as the case wrote them, never renamed. Any other line (`Usuario válido:
+ * standard_user`, from a file or an older case) becomes the suggested row `usuario_valido` = `standard_user`. Nothing is
+ * added by this module and nothing leaves the page.
  *
  * No data a case needs is dropped: a second DIFFERENT value for the same label gets its own name (`contrasena_tc_003`).
  * Lines that are guidance and not a value are only shown as hints (X-97).
@@ -35,10 +41,14 @@ export interface TestDataSuggestions {
   readonly mentionsData: boolean;
 }
 
-/** A case needs only these two fields: the edited version the person sees is passed as it is. */
+/** A case needs only these fields: the edited version the person sees is passed as it is. `steps` tells which names it types. */
 export interface CaseWithData {
   readonly id: string;
   readonly testData: readonly string[];
+  /** The steps of the case: the `{{names}}` in them are the data it types. Absent for a case read without them. */
+  readonly steps?: readonly string[];
+  /** A Scenario Outline: its columns are its data, listed by the outline section of the panel. */
+  readonly gherkin?: { readonly examples?: unknown } | undefined;
 }
 
 /** What the list holds; the names and the values are all that is looked at. */
@@ -51,8 +61,6 @@ export const HINT_NOTE = "El agente la resolverá mirando la página.";
 
 const MAX_HINTS = 30;
 const MAX_HINT_LENGTH = 200;
-const NAME_LENGTH = 32;
-const MAX_CASE_SLUG = 16;
 /** More words than this, or more characters, or a `;`: guidance, not a value (X-97). */
 const MAX_VALUE_WORDS = 6;
 const MAX_VALUE_CHARACTERS = 60;
@@ -60,46 +68,11 @@ const MAX_VALUE_CHARACTERS = 60;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g;
 const URL_VALUE = /^https?:\/\/\S+$/i;
 
-/**
- * The name a label gives: lowercase, accents removed, everything that is not a letter or digit becomes `_`, no `_` at the
- * ends, `dato_` in front when it would start with a digit, cut to 32 characters. `null` when nothing usable is left (an
- * empty label, or one made of symbols or of letters outside the Latin alphabet).
- */
-export function slugTestDataName(label: string): string | null {
-  const slug = label
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  if (slug === "") {
-    return null;
-  }
-  const prefixed = /^[0-9]/.test(slug) ? `dato_${slug}` : slug;
-  const name = prefixed.slice(0, NAME_LENGTH).replace(/_+$/, "");
-  return TEST_DATA_NAME_PATTERN.test(name) ? name : null;
-}
-
-/** `TC-003` -> `tc_003`: lowercase, anything that is not a letter or digit becomes `_`, no `_` at the ends, at most 16 characters. */
-export function caseIdSlug(caseId: string): string {
-  const slug = caseId
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, MAX_CASE_SLUG)
-    .replace(/_+$/, "");
-  return slug === "" ? "caso" : slug;
-}
-
-/** `base` + `suffix` within 32 characters: the base is shortened to make room (never the suffix), with no `_` left at its end. */
-function fitName(base: string, suffix: string): string {
-  const room = Math.max(1, NAME_LENGTH - suffix.length);
-  return `${base.slice(0, room).replace(/_+$/, "") || base.slice(0, 1)}${suffix}`;
-}
-
-type ParsedLine = { readonly kind: "value"; readonly label: string; readonly base: string; readonly value: string } | { readonly kind: "hint"; readonly text: string };
+type ParsedLine =
+  | { readonly kind: "value"; readonly label: string; readonly base: string; readonly value: string }
+  /** `name: <description>`: the case names the datum and the person still has to give the value. */
+  | { readonly kind: "pending"; readonly label: string; readonly base: string; readonly description: string }
+  | { readonly kind: "hint"; readonly text: string };
 
 /** Value or hint (X-97). A URL, or one short token, is always a value; `;`, more than 60 characters or more than 6 words is guidance. */
 function parseLine(rawLine: string): ParsedLine | null {
@@ -118,6 +91,9 @@ function parseLine(rawLine: string): ParsedLine | null {
   if (base === null || text === "") {
     return hint;
   }
+  if (isPendingValue(text)) {
+    return { kind: "pending", label, base, description: text.slice(1, -1).trim() };
+  }
   const isToken = !/\s/.test(text) && text.length <= MAX_VALUE_CHARACTERS;
   const isGuidance = text.includes(";") || text.length > MAX_VALUE_CHARACTERS || text.split(/\s+/).length > MAX_VALUE_WORDS;
   if (!URL_VALUE.test(text) && !isToken && isGuidance) {
@@ -125,6 +101,12 @@ function parseLine(rawLine: string): ParsedLine | null {
   }
   return { kind: "value", label, base, value: text.slice(0, MAX_TEST_DATA_VALUE_LENGTH).trimEnd() };
 }
+
+/** The names the steps of a case type (`{{usuario}}`), when the case is given with its steps. */
+const typedNames = (testCase: CaseWithData): ReadonlySet<string> => new Set(testCase.steps === undefined ? [] : namesNeededBy({ steps: testCase.steps }));
+
+/** A line is LINKED when its label is already a valid name and the steps use that name: the case and the panel say the same name. */
+const isLinked = (line: { readonly label: string; readonly base: string }, names: ReadonlySet<string>): boolean => line.label === line.base && names.has(line.base);
 
 /**
  * Reads the test-data lines of `cases` and proposes rows. One suggestion per (label, value): the same value for the same
@@ -143,12 +125,17 @@ export function suggestTestData(cases: readonly CaseWithData[], existing: readon
   let mentionsData = false;
 
   for (const testCase of cases) {
+    const typed = typedNames(testCase);
     for (const rawLine of testCase.testData) {
       const parsed = parseLine(rawLine);
       if (parsed === null) {
         continue;
       }
       mentionsData = true;
+      if (parsed.kind === "pending") {
+        // The case names the datum and has no value for it: it is listed as needed (`neededNames`), never as a suggestion.
+        continue;
+      }
       if (parsed.kind === "hint") {
         if (hints.length < MAX_HINTS && !hintTexts.has(parsed.text)) {
           hintTexts.add(parsed.text);
@@ -164,11 +151,20 @@ export function suggestTestData(cases: readonly CaseWithData[], existing: readon
         }
         continue;
       }
+      // A linked line keeps its name: the steps already say it. A name the person already has is never renamed or overwritten.
+      if (isLinked(parsed, typed)) {
+        const free = !taken.has(parsed.base);
+        if (free) {
+          taken.add(parsed.base);
+        }
+        byKey.set(key, { name: free ? parsed.base : null, label: parsed.label, value: parsed.value, fromCases: [testCase.id] });
+        continue;
+      }
       // The first free name: the plain one, then with the case id, then with a counter.
       const slug = caseIdSlug(testCase.id);
       let name: string | null = null;
       for (let attempt = 0; attempt < 200 && name === null; attempt += 1) {
-        const candidate = attempt === 0 ? parsed.base : fitName(parsed.base, `_${slug}${attempt === 1 ? "" : `_${attempt}`}`);
+        const candidate = attempt === 0 ? parsed.base : fitTestDataName(parsed.base, `_${slug}${attempt === 1 ? "" : `_${attempt}`}`);
         if (exact.has(`${candidate}\u0000${parsed.value}`)) {
           break; // Already added by the person: nothing to offer.
         }
@@ -201,27 +197,106 @@ export interface CaseCoverage {
   readonly missing: readonly string[];
 }
 
-/** A line is covered when some entry holds the same value, compared trimmed. Guidance lines never count as missing. */
+/**
+ * A line is covered when the person's list has what it needs: for a line the steps link (or one that only describes the datum)
+ * an entry with that NAME and a value, whatever the value; for any other line (an older case, a file) some entry that holds the
+ * same value, compared trimmed. A name the steps type that has no line at all counts too. Guidance lines never count as missing.
+ */
 export function coverageOf(cases: readonly CaseWithData[], entries: readonly EntryLike[]): CaseCoverage[] {
   const values = new Set(entries.map((entry) => entry.value.trim()));
+  const named = new Set(entries.filter((entry) => entry.value.trim() !== "").map((entry) => entry.name));
   return cases.map((testCase) => {
+    const typed = typedNames(testCase);
     let total = 0;
     let covered = 0;
     const missing: string[] = [];
+    const seen = new Set<string>();
     for (const rawLine of testCase.testData) {
       const parsed = parseLine(rawLine);
       if (parsed === null || parsed.kind === "hint") {
         continue;
       }
       total += 1;
-      if (values.has(parsed.value)) {
+      const byName = parsed.kind === "pending" || isLinked(parsed, typed);
+      if (byName) {
+        seen.add(parsed.base);
+      }
+      if (byName ? named.has(parsed.base) : values.has(parsed.kind === "value" ? parsed.value : "")) {
         covered += 1;
       } else {
-        missing.push(rawLine.replace(CONTROL_CHARACTERS, " ").trim().slice(0, MAX_HINT_LENGTH));
+        missing.push(
+          parsed.kind === "pending"
+            ? `{{${parsed.base}}}: ${parsed.description}`.slice(0, MAX_HINT_LENGTH)
+            : rawLine.replace(CONTROL_CHARACTERS, " ").trim().slice(0, MAX_HINT_LENGTH),
+        );
+      }
+    }
+    // A Scenario Outline's columns are its data: the outline section of the panel lists them.
+    if (testCase.gherkin?.examples === undefined) {
+      for (const name of typed) {
+        if (seen.has(name)) continue;
+        total += 1;
+        if (named.has(name)) covered += 1;
+        else missing.push(`{{${name}}}`);
       }
     }
     return { caseId: testCase.id, total, covered, missing };
   });
+}
+
+/** A name the steps of the cases to run type and the list has no value for: the case that uses it would end blocked. */
+export interface MissingForRun {
+  readonly name: string;
+  readonly fromCases: readonly string[];
+}
+
+/** The names the chosen cases type that the list lacks, before the run starts. A Scenario Outline gets its values from its rows. */
+export function missingNamesForRun(cases: readonly CaseWithData[], entries: readonly EntryLike[]): MissingForRun[] {
+  const named = new Set(entries.filter((entry) => entry.value.trim() !== "").map((entry) => entry.name));
+  const found = new Map<string, string[]>();
+  for (const testCase of cases) {
+    const columns = new Set((testCase.gherkin?.examples as { columns?: readonly string[] } | undefined)?.columns ?? []);
+    for (const name of typedNames(testCase)) {
+      if (named.has(name) || columns.has(name)) continue;
+      found.set(name, [...(found.get(name) ?? []), testCase.id]);
+    }
+  }
+  return [...found.entries()].map(([name, fromCases]) => ({ name, fromCases }));
+}
+
+/** A datum the cases name and the list still lacks (or holds with no value): the panel asks for it by name. */
+export interface NeededName {
+  readonly name: string;
+  /** What the case says it needs, when it describes it (`usuario válido de la tienda`). */
+  readonly description?: string;
+  readonly fromCases: readonly string[];
+}
+
+/** The names the steps of `cases` type (and the lines that describe a datum), without a value in `entries`, in order. */
+export function neededNames(cases: readonly CaseWithData[], entries: readonly EntryLike[]): NeededName[] {
+  const named = new Set(entries.filter((entry) => entry.value.trim() !== "").map((entry) => entry.name));
+  const found = new Map<string, { description?: string; fromCases: string[] }>();
+  const add = (name: string, caseId: string, description?: string) => {
+    if (named.has(name)) return;
+    const current = found.get(name) ?? { fromCases: [] };
+    if (!current.fromCases.includes(caseId)) current.fromCases.push(caseId);
+    if (current.description === undefined && description !== undefined && description !== "") current.description = description;
+    found.set(name, current);
+  };
+  for (const testCase of cases) {
+    if (testCase.gherkin?.examples !== undefined) continue;
+    const typed = typedNames(testCase);
+    for (const rawLine of testCase.testData) {
+      const parsed = parseLine(rawLine);
+      if (parsed?.kind === "pending") add(parsed.base, testCase.id, parsed.description);
+      else if (parsed?.kind === "value" && isLinked(parsed, typed) && !named.has(parsed.base)) {
+        // A linked line with a value: the suggestion offers it; it is "needed" only until the person adds it.
+        add(parsed.base, testCase.id);
+      }
+    }
+    for (const name of typed) add(name, testCase.id);
+  }
+  return [...found.entries()].map(([name, item]) => ({ name, fromCases: item.fromCases, ...(item.description === undefined ? {} : { description: item.description }) }));
 }
 
 /** How many suggestions fit in the list. */

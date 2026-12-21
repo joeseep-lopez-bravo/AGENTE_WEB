@@ -1,5 +1,5 @@
 import type { Assumption, CompletedResponse, CoverageItem, TestCase } from "@contract";
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import {
   COVERAGE_KIND_LABEL,
   DECISION_LABEL,
@@ -30,6 +30,7 @@ import { useAnnounce, useExamples, useTestData } from "./context";
 import { Disclosure } from "./Disclosure";
 import { FilterSelect, optionsFromLabels } from "./FilterSelect";
 import { GherkinBlock } from "./GherkinBlock";
+import { PlaceholderText, TestDataLine } from "./PlaceholderText";
 import {
   BulkToolbar,
   CommentBox,
@@ -44,14 +45,14 @@ import { RowShell } from "./RowShell";
 import { TestCaseEditor } from "./TestCaseEditor";
 import { testId } from "./ids";
 
-function StringList({ items, empty }: { readonly items: readonly string[]; readonly empty: string }) {
+function StringList({ items, empty, render }: { readonly items: readonly string[]; readonly empty: string; readonly render?: (item: string) => ReactNode }) {
   if (items.length === 0) {
     return <span className="muted">{empty}</span>;
   }
   return (
     <ul>
       {items.map((item, index) => (
-        <li key={`${index}-${item}`}>{item}</li>
+        <li key={`${index}-${item}`}>{render === undefined ? item : render(item)}</li>
       ))}
     </ul>
   );
@@ -257,17 +258,19 @@ const TestCaseRow = memo(function TestCaseRow({
               <dd>{testCase.techniqueRationale}</dd>
               <dt>Precondiciones</dt>
               <dd>
-                <StringList items={testCase.preconditions} empty="Ninguna" />
+                <StringList items={testCase.preconditions} empty="Ninguna" render={(item) => <PlaceholderText text={item} />} />
               </dd>
               <dt>Datos de prueba</dt>
-              <dd>
-                <StringList items={testCase.testData} empty="Ninguno" />
+              <dd data-test-id={testId(base, "test-data")}>
+                <StringList items={testCase.testData} empty="Ninguno" render={(item) => <TestDataLine line={item} />} />
               </dd>
               <dt>Pasos</dt>
-              <dd>
+              <dd data-test-id={testId(base, "steps")}>
                 <ol>
                   {testCase.steps.map((step, index) => (
-                    <li key={`${index}-${step}`}>{step}</li>
+                    <li key={`${index}-${step}`}>
+                      <PlaceholderText text={step} />
+                    </li>
                   ))}
                 </ol>
               </dd>
@@ -278,7 +281,7 @@ const TestCaseRow = memo(function TestCaseRow({
                     Resultado esperado desconocido
                   </strong>
                 ) : (
-                  testCase.expectedResult
+                  <PlaceholderText text={testCase.expectedResult} />
                 )}
               </dd>
               {testCase.missingInformation.length === 0 ? null : (
