@@ -727,6 +727,54 @@ describe("test data never leaks (X-27, AC-X5)", () => {
   });
 });
 
+describe("test data referenced by name in the steps ({{usuario}})", () => {
+  const namedCase = (id = "TC-001") => ({
+    ...testCase(id),
+    steps: ["Introduce {{usuario}} en Username", "Introduce {{contrasena}} en Password", "Pulsa Login"],
+    testData: ["usuario: standard_user", "contrasena: <valor de contrasena>"],
+  });
+  const steps = [
+    { action: "fill", advances: 1, target: { label: "Username" }, value: "{{usuario}}" },
+    { action: "fill", advances: 2, target: { label: "Password" }, value: "{{contrasena}}" },
+    click(3, "Login"),
+    { action: "expect_visible", advances: 3, target: { text: "Products" } },
+  ];
+
+  it("runs the case: each name is replaced by the value of the run, in the browser only", async () => {
+    const h = await harness({ steps });
+    const user = `${SENTINEL}-usuario`;
+    const pass = `${SENTINEL}-contrasena`;
+    const id = await startRun(h, runBody({ cases: [namedCase()], testData: [{ name: "usuario", value: user }, { name: "contrasena", value: pass }] }));
+    const done = await h.settle(id);
+    expect(done.result.cases[0].verdict).toBe("passed");
+    expect(h.world.filled).toEqual([user, pass]);
+    expect(JSON.stringify(done)).not.toContain(SENTINEL);
+    expect(JSON.stringify(h.icaCalls)).not.toContain(SENTINEL);
+    // The model reads the names in the steps, so it has nothing to guess.
+    expect(JSON.stringify(h.icaCalls)).toContain("{{usuario}}");
+  });
+
+  it("a name with no value in the run ends the case blocked, naming it, before the browser acts and without asking the model", async () => {
+    const h = await harness({ steps });
+    const id = await startRun(h, runBody({ cases: [namedCase()], testData: [{ name: "usuario", value: "standard_user" }] }));
+    const done = await h.settle(id);
+    expect(done.result.cases[0]).toMatchObject({ verdict: "blocked", reason: expect.stringContaining("{{contrasena}}") });
+    expect(done.result.cases[0].reason).not.toContain("{{usuario}}");
+    expect(done.progress.cases[0].status).toBe("blocked");
+    expect(h.icaCalls).toHaveLength(0);
+    expect(h.world.filled).toEqual([]);
+  });
+
+  it("accepts the names the agent writes (lowercase snake_case, up to 32) and refuses a datum whose name is not one", async () => {
+    const h = await harness({ steps });
+    const ok = await h.post(runBody({ cases: [namedCase()], testData: [{ name: "usuario_tc_004", value: "x-value" }] }));
+    expect(ok.statusCode).toBe(202);
+    await h.settle(JSON.parse(ok.body).runId as string);
+    const bad = await h.post(runBody({ cases: [namedCase("TC-002")], testData: [{ name: "Usuario TC", value: "x" }] }));
+    expect(bad.statusCode).toBe(400);
+  });
+});
+
 describe("a Scenario Outline through the routes (G-14, AC-G9)", () => {
   const rowValues = [
     [`${SENTINEL}-u1`, `${SENTINEL}-p1`],
