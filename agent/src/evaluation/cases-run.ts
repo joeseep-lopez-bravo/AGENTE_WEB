@@ -15,13 +15,14 @@ import { summarizeRun, type RunSummary } from "./summarize.js";
  * blockers, verdict).
  */
 
-/** The cases request of a story whose analysis is done and whose closure is neutral and complete. */
-export function buildClosedCasesRequest(story: ReviewRequest, analysis: CompletedResponse): ReviewRequest {
-  const { mode: _mode, casesInput: _casesInput, round: _round, askedQuestions: _asked, ...plain } = story;
+/** The cases request of a story whose analysis is done and whose closure is neutral and complete. `gherkin` asks for Gherkin cases. */
+export function buildClosedCasesRequest(story: ReviewRequest, analysis: CompletedResponse, options: { readonly gherkin?: boolean } = {}): ReviewRequest {
+  const { mode: _mode, casesInput: _casesInput, round: _round, askedQuestions: _asked, gherkin: _gherkin, ...plain } = story;
   const answer = NEUTRAL_ANSWERS[story.language];
   return ReviewRequestSchema.parse({
     ...plain,
     mode: "cases",
+    ...(options.gherkin === true ? { gherkin: true } : {}),
     casesInput: {
       closed: true,
       questions: analysis.questions.map((question) => ({ id: question.id, text: question.text, state: "answered", answer })),
@@ -46,14 +47,19 @@ export interface CasesEvaluationRun {
  * Runs the two steps of one evaluation job. `review` is the function that calls the agent (so the harness can pass the
  * tag and the pipeline it wants, and a test can pass a fake). Never throws.
  */
-export async function runCasesEvaluation(example: string, story: ReviewRequest, review: CasesEvaluationStep): Promise<CasesEvaluationRun> {
+export async function runCasesEvaluation(
+  example: string,
+  story: ReviewRequest,
+  review: CasesEvaluationStep,
+  options: { readonly gherkin?: boolean } = {},
+): Promise<CasesEvaluationRun> {
   const startedAt = Date.now();
-  const { mode: _mode, casesInput: _casesInput, ...plain } = story;
+  const { mode: _mode, casesInput: _casesInput, gherkin: _gherkin, ...plain } = story;
   const analysis = await review({ ...plain, mode: "analysis" });
   if (analysis.status !== "completed") {
     return { response: analysis, analysis, summary: summarizeRun(example, analysis, Date.now() - startedAt) };
   }
-  const cases = await review(buildClosedCasesRequest(story, analysis));
+  const cases = await review(buildClosedCasesRequest(story, analysis, options));
   const summary = summarizeRun(example, cases, Date.now() - startedAt);
   // The cost of the evaluation of one story is both steps, not only the last one.
   const analysisTokens = analysis.meta.usage?.totalTokens;

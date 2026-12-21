@@ -7,10 +7,11 @@ import { IcaClient } from "../ica/index.js";
 import { reviewStory } from "../review/index.js";
 
 const USAGE =
-  "Usage: npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <name,name>] [--examples <dir>] [--mode full|cases] [--cases-pipeline two_stage|single] [--verbose]\n" +
+  "Usage: npm run evaluate -- [--model <id>] [--runs <n>] [--concurrency <n>] [--only <name,name>] [--examples <dir>] [--mode full|cases] [--cases-pipeline two_stage|single] [--gherkin] [--verbose]\n" +
   "  --mode cases  For each story: an analysis, then the cases of the story closed with a neutral closure (K-13).\n" +
   "                Score it with the same command: npm run score -- <file>.\n" +
-  "  --cases-pipeline  In --mode cases: two_stage (default, the test analysis and the test design) or single (the original one-call prompt), to compare before and after.";
+  "  --cases-pipeline  In --mode cases: two_stage (default, the test analysis and the test design) or single (the original one-call prompt), to compare before and after.\n" +
+  "  --gherkin     In --mode cases with the two-stage pipeline: ask for the cases in Gherkin (Given/When/Then, outlines with Examples).";
 
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -36,7 +37,8 @@ async function main(): Promise<void> {
   const only = option(args, "--only")?.split(",").map((name) => name.trim());
   const evaluationMode = option(args, "--mode") ?? "full";
   const casesPipeline = option(args, "--cases-pipeline") ?? "two_stage";
-  if (!["full", "cases"].includes(evaluationMode) || !["two_stage", "single"].includes(casesPipeline)) {
+  const gherkin = args.includes("--gherkin");
+  if (!["full", "cases"].includes(evaluationMode) || !["two_stage", "single"].includes(casesPipeline) || (gherkin && (evaluationMode !== "cases" || casesPipeline !== "two_stage"))) {
     console.error(USAGE);
     process.exitCode = 1;
     return;
@@ -100,7 +102,7 @@ async function main(): Promise<void> {
           process.exitCode = 1;
           return;
         }
-        const evaluated = await runCasesEvaluation(example, parsed.data, (request) => reviewStory(request, deps));
+        const evaluated = await runCasesEvaluation(example, parsed.data, (request) => reviewStory(request, deps), { gherkin });
         summary = evaluated.summary;
         record = { summary, rejections, analysis: evaluated.analysis, response: evaluated.response };
       } else {
@@ -138,7 +140,7 @@ async function main(): Promise<void> {
   await mkdir("evaluations", { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const outFile = path.join("evaluations", `${model.replace(/[^A-Za-z0-9._-]/g, "_")}-${stamp}.json`);
-  await writeFile(outFile, JSON.stringify({ model, runs, mode: evaluationMode, ...(evaluationMode === "cases" ? { casesPipeline } : {}), summaries, records }, null, 2));
+  await writeFile(outFile, JSON.stringify({ model, runs, mode: evaluationMode, ...(evaluationMode === "cases" ? { casesPipeline, ...(gherkin ? { gherkin: true } : {}) } : {}), summaries, records }, null, 2));
   console.log(`Full responses saved to ${outFile}`);
   console.log(`Score them against the answer key: npm run score -- ${outFile}`);
 }

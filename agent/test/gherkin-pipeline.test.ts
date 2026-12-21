@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CompletedResponseSchema, GherkinCaseSchema, type CompletedResponse, type TestCase } from "../src/contract/index.js";
+import { CompletedResponseSchema, GherkinCaseSchema, ReviewRequestSchema, type CompletedResponse, type TestCase } from "../src/contract/index.js";
 import { GHERKIN_ADDENDUM } from "../src/design/prompts.js";
+import { buildClosedCasesRequest, runCasesEvaluation } from "../src/evaluation/cases-run.js";
 import { reviewStory } from "../src/review/index.js";
 import {
   analysisReply,
@@ -197,6 +198,25 @@ describe("the test data of the execution never reaches the model (G-08, X-27)", 
     expect(JSON.stringify(calls)).not.toContain(sentinel);
     expect(textOf(response)).not.toContain(sentinel);
     expect(response.testCases[0]!.gherkin!.examples!.rows).toEqual([["", ""]]);
+  });
+});
+
+describe("evaluate --mode cases --gherkin", () => {
+  const story = ReviewRequestSchema.parse({ ...casesRequest(), mode: undefined, casesInput: undefined });
+  const analysis = { questions: [], findings: [], assumptions: [] } as unknown as CompletedResponse;
+
+  it("asks for Gherkin only in the cases request: the analysis request stays as it is", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    await runCasesEvaluation("login", { ...story, gherkin: undefined } as never, async (next) => {
+      seen.push(next as unknown as Record<string, unknown>);
+      return { status: "failed", contractVersion: "0.6.0", error: { code: "internal_error", message: "stop", retryable: false } };
+    }, { gherkin: true });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!["mode"]).toBe("analysis");
+    expect(seen[0]).not.toHaveProperty("gherkin");
+    expect(buildClosedCasesRequest(story, analysis, { gherkin: true }).gherkin).toBe(true);
+    expect(buildClosedCasesRequest(story, analysis).gherkin).toBeUndefined();
+    expect(buildClosedCasesRequest(story, analysis, { gherkin: false })).not.toHaveProperty("gherkin");
   });
 });
 
