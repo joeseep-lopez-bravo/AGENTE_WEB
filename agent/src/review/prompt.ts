@@ -102,6 +102,13 @@ Return ONLY one JSON object, with no markdown and no commentary, with exactly th
 SourceRef = ${SOURCE_REF}
 Use "ready" when there are no blocker or major findings, "not_testable" when no meaningful test can be derived, otherwise "needs_changes".`;
 
+/**
+ * How a case refers to the data it types into the application (cases mode, both pipelines, not the Gherkin mode and not
+ * `full`). The code normalizes what the model writes (`linkTestData`); this tells the model to write it that way.
+ */
+export const TEST_DATA_LINK_SECTION = `## Test data by name
+Write every value a step types or selects in the application (credentials, names, emails, amounts, codes, search terms, file names) as a placeholder {{name}} in the steps, and in the preconditions or the expected result when the value belongs there. A name is lowercase snake_case without accents (usuario, contrasena, monto). Use the same name for the same datum in every case and a different name for a different value (usuario_bloqueado). "testData" has one line per name, "name: value". Write the value ONLY when the story, the criteria, the context or the answers state it verbatim; otherwise write "name: <short description of the datum needed>" in angle brackets and never invent a value (no credentials, emails or numbers of your own). Exact texts the case checks (messages, headings, addresses) are not data: keep them quoted in the expected result. A case that types nothing has no placeholders and no such lines.`;
+
 /** The `cases` mode prompt: test cases for a story whose analysis and human answers are already known. */
 export const CASES_SYSTEM_PROMPT = `You are a QA analyst. You write test cases for one user story following ISTQB CTFL 4.0 practices. The story was already analyzed and a human answered some of its questions. Your output is a proposal for a human QA professional. You never approve, certify or execute anything.
 
@@ -117,6 +124,8 @@ export const CASES_SYSTEM_PROMPT = `You are a QA analyst. You write test cases f
 9. Do not claim complete coverage. Do not repeat findings or questions: return them as empty arrays.
 
 ${TEST_DESIGN_SECTION}
+
+${TEST_DATA_LINK_SECTION}
 
 ## Output
 Return ONLY one JSON object, with no markdown and no commentary, with exactly these keys:

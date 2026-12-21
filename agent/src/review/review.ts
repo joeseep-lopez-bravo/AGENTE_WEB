@@ -1,6 +1,7 @@
-import { ReviewRequestSchema, type ReviewResponse } from "../contract/index.js";
+import { ReviewRequestSchema, linkTestData, type ReviewResponse } from "../contract/index.js";
 import { invalidInput, modelFor, runWithRepair, type ChatClient, type OperationDeps } from "../chain/runner.js";
 import { designCases } from "../design/pipeline.js";
+import { gherkinCorpus } from "../design/gherkin.js";
 import { evaluateGate } from "../gate/index.js";
 import { renderKnowledge, routeKnowledge } from "../knowledge/router.js";
 import { parseModelOutput } from "./output.js";
@@ -50,5 +51,11 @@ export async function reviewStory(input: unknown, deps: ReviewDeps): Promise<Rev
       return parsed.ok ? { ok: true, value: parsed.response } : parsed;
     },
   });
-  return run.ok ? run.value : run.response;
+  if (!run.ok) return run.response;
+  // The single-call cases pipeline writes the same convention: every value typed is a name in the steps (`linkTestData`).
+  if (request.mode === "cases" && run.value.status === "completed") {
+    const linked = linkTestData(run.value.testCases, { language: request.language, corpus: gherkinCorpus(request) });
+    return linked.changedIds.length === 0 ? run.value : { ...run.value, testCases: linked.cases };
+  }
+  return run.value;
 }

@@ -7,6 +7,7 @@ import {
   MAX_SNAPSHOT_CHARS,
   describeStep,
   isExpectStep,
+  namesNeededBy,
   placeholderName,
   placeholdersOf,
   resolveStepUrl,
@@ -468,6 +469,13 @@ export async function runCase(ctx: RunContext, testCase: TestCase, position: num
       durationMs: elapsed(),
     });
   };
+
+  // 0. The steps name the data they type (`{{usuario}}`): a name with no value ends the case here, naming it, before the
+  // browser opens and before any model call is spent. The person gives the value in «Datos de prueba».
+  const needed = namesNeededBy(testCase).filter((name) => (ctx.testData[name] ?? "").trim() === "");
+  if (needed.length > 0) {
+    return blocked(`Faltan los datos de prueba que usan los pasos del caso: ${needed.map((name) => `{{${name}}}`).join(", ")}. Escriba un valor para cada uno en «Datos de prueba».`);
+  }
 
   // 1. Every case starts from a clean session on the base page.
   const reset = await guarded(() => ctx.driver.reset(), { signal: ctx.signal, timeoutMs: ctx.stepTimeoutMs });

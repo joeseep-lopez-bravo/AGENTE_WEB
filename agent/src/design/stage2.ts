@@ -1,4 +1,5 @@
 import {
+  linkTestData,
   type Assumption,
   type CompletedResponse,
   type CoverageGap,
@@ -174,7 +175,10 @@ export async function runStage2(env: StageEnv, stage1: Stage1Result): Promise<St
   tally.add(run.value.response.meta);
 
   let draft = run.value;
-  const tidy = (current: Stage2Draft) => normalizeCases(current.response.testCases, items);
+  const corpus = gherkinCorpus(request);
+  /** Every value a case types is a name in its steps, linked with its datum in `testData` (the Gherkin mode has its own derivation). */
+  const link = (list: TestCase[]): TestCase[] => (isGherkin ? list : linkTestData(list, { language: request.language, corpus }).cases);
+  const tidy = (current: Stage2Draft) => link(normalizeCases(current.response.testCases, items));
   /** The general checks plus, in Gherkin mode, those of the lists of the cases that survived the tidying. */
   const check = (current: Stage2Draft, tidied: readonly TestCase[]): FailedCheck[] => {
     const surviving = new Set(tidied.map((testCase) => testCase.coverageItemId));

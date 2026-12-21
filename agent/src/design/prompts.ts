@@ -8,7 +8,7 @@ import {
   type ReviewRequest,
 } from "../contract/index.js";
 import type { IcaMessage } from "../ica/index.js";
-import { ASSUMPTION_JSON, GAP_JSON, SOURCE_REF, TEST_CASE_FIELDS, casesData } from "../review/prompt.js";
+import { ASSUMPTION_JSON, GAP_JSON, SOURCE_REF, TEST_CASE_FIELDS, TEST_DATA_LINK_SECTION, casesData } from "../review/prompt.js";
 import type { FailedCheck } from "./validators.js";
 import { ITEMS_BASE, ITEMS_PER_CRITERION, ITEMS_PER_CRITERION_WITH_RULES } from "./validators.js";
 
@@ -128,7 +128,7 @@ export function buildDesignMessages(
   runTag: string | undefined,
   options: { readonly gherkin?: boolean } = {},
 ): IcaMessage[] {
-  const prompt = options.gherkin === true ? `${DESIGN_STAGE_PROMPT}\n\n${GHERKIN_ADDENDUM}` : DESIGN_STAGE_PROMPT;
+  const prompt = options.gherkin === true ? `${DESIGN_STAGE_PROMPT}\n\n${GHERKIN_ADDENDUM}` : `${DESIGN_STAGE_PROMPT}\n\n${TEST_DATA_LINK_SECTION}`;
   return [
     { role: "system", content: withKnowledge(prompt, knowledge) },
     dataMessage(

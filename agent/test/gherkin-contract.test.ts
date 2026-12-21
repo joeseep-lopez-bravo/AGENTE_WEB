@@ -19,7 +19,7 @@ import {
   type GherkinCase,
 } from "../src/contract/index.js";
 import { ANALYSIS_STAGE_PROMPT, DESIGN_STAGE_PROMPT } from "../src/design/prompts.js";
-import { SYSTEM_PROMPT } from "../src/review/prompt.js";
+import { SYSTEM_PROMPT, TEST_DATA_LINK_SECTION } from "../src/review/prompt.js";
 import { reviewStory } from "../src/review/index.js";
 import { baseDeps, casesRequest, happyHandler, scriptedClient } from "./design-fixtures.js";
 
@@ -56,7 +56,11 @@ describe("the box off changes nothing (AC-G2, G-08)", () => {
     ["gherkin: false", { gherkin: false }],
   ])("%s: every request to the model and the whole response are byte-identical to before", async (_name, patch) => {
     const { calls, body } = await runOff(patch);
-    expect(sha(JSON.stringify(calls))).toBe(GOLDEN.calls);
+    // The only difference from before the Gherkin work is the section "Test data by name" in the design prompt
+    // (qa-agent test-data linkage): take it out and the old pin holds, byte for byte.
+    const withoutSection = calls.map((call) => ({ ...call, messages: call.messages.map((message) => ({ ...message, content: message.content.replace(`\n\n${TEST_DATA_LINK_SECTION}`, "") })) }));
+    expect(calls[1]!.messages[0]!.content).toContain(TEST_DATA_LINK_SECTION);
+    expect(sha(JSON.stringify(withoutSection))).toBe(GOLDEN.calls);
     expect(sha(body)).toBe(GOLDEN.response);
     expect(body).not.toContain("gherkin");
   });
