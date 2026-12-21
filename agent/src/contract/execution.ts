@@ -17,6 +17,8 @@ import {
  */
 
 export const MAX_CASES_PER_RUN = 20;
+/** Runs of a case in one run, counting every row of an outline as one (G-14). A plain case counts one. */
+export const MAX_EXECUTIONS_PER_RUN = 30;
 /** Decisions per case (X-44). Every decision that proposes an action counts, whether it ran or was refused. */
 export const MAX_ACTIONS_PER_CASE = 25;
 export const STEP_TIMEOUT_MS = 10_000;

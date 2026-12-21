@@ -171,6 +171,19 @@ export function deriveFromGherkin(gherkin: GherkinCase): DerivedCaseFields {
 /** True when the case is a Scenario Outline: it has an Examples table. */
 export const isOutline = (gherkin: Pick<GherkinCase, "examples">): boolean => gherkin.examples !== undefined;
 
+/**
+ * The rows of an outline as `name -> cell`, in order, for the web execution (G-14). A case without an Examples table (or
+ * without Gherkin) has none: it runs once. A cell may be empty: that row is not run.
+ */
+export function exampleRows(gherkin: Pick<GherkinCase, "examples"> | undefined): Array<Record<string, string>> {
+  const examples = gherkin?.examples;
+  if (examples === undefined) return [];
+  return examples.rows.map((row) => Object.fromEntries(examples.columns.map((name, index) => [name, row[index] ?? ""])));
+}
+
+/** How many times a case runs: once per row of an outline, otherwise once. */
+export const executionsOf = (testCase: { readonly gherkin?: Pick<GherkinCase, "examples"> | undefined }): number => Math.max(1, exampleRows(testCase.gherkin).length);
+
 // ---------------------------------------------------------------------------------------------
 // Validator codes
 // ---------------------------------------------------------------------------------------------

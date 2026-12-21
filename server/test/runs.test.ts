@@ -386,7 +386,7 @@ describe("GET /api/runs/config", () => {
       allowedHosts: ["www.saucedemo.com", "localhost:3000"],
       openMode: false,
       defaultHeaded: true,
-      limits: { maxCases: 20, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 30, tokenBudget: 400_000 },
+      limits: { maxCases: 20, maxExecutions: 30, maxActionsPerCase: 25, stepTimeoutMs: 10_000, runTimeoutMs: 1_800_000, maxTestData: 30, tokenBudget: 400_000 },
     });
   });
 
@@ -724,6 +724,96 @@ describe("test data never leaks (X-27, AC-X5)", () => {
     expect(h.logs.map((entry) => `${entry.method} ${entry.path} ${entry.statusCode}`)).toEqual(
       expect.arrayContaining(["POST /api/runs 202", "GET /api/runs/:id 200", "GET /api/runs/:id/evidence/:file 404", "DELETE /api/runs/:id 200"]),
     );
+  });
+});
+
+describe("a Scenario Outline through the routes (G-14, AC-G9)", () => {
+  const rowValues = [
+    [`${SENTINEL}-u1`, `${SENTINEL}-p1`],
+    [`${SENTINEL}-u2`, `${SENTINEL}-p2`],
+    [`${SENTINEL}-u3`, ""],
+  ];
+  const outlineCase = (id: string, rows: string[][] = rowValues) => ({
+    ...testCase(id),
+    steps: ["el usuario inicia sesión con {{usuario}} y {{clave}}"],
+    expectedResult: 'la página muestra "Products".',
+    gherkin: {
+      given: [],
+      when: ["el usuario inicia sesión con <usuario> y <clave>"],
+      then: ['la página muestra "Products"'],
+      examples: { columns: ["usuario", "clave"], rows },
+    },
+  });
+  const steps = [
+    { action: "fill", advances: 1, target: { label: "Username" }, value: "{{usuario}}" },
+    { action: "fill", advances: 1, target: { label: "Password" }, value: "{{clave}}" },
+    click(1, "Login"),
+    { action: "expect_visible", advances: 1, target: { text: "Products" } },
+  ];
+
+  it("runs it once per row with that row's values, blocks the row with an empty cell, and shows each row's progress", async () => {
+    const h = await harness({ steps });
+    const done = await h.settle(await startRun(h, runBody({ cases: [outlineCase("TC-001")] })));
+
+    expect(done.status).toBe("completed");
+    const [progress] = done.progress.cases;
+    expect(progress.rows.map((row: { index: number; total: number; status: string }) => [row.index, row.total, row.status])).toEqual([
+      [1, 3, "passed"],
+      [2, 3, "passed"],
+      [3, 3, "blocked"],
+    ]);
+    expect(progress.rows[0].steps.map((step: { action: string }) => step.action)).toEqual(["fill", "fill", "click", "expect_visible"]);
+    expect(progress.rows[2].result.reason).toBe("falta el dato clave");
+    expect(done.result.cases[0]).toMatchObject({ verdict: "blocked", reason: "Ejemplo 3 de 3: falta el dato clave" });
+    expect(done.result.cases[0].rows).toHaveLength(3);
+    expect(done.result.totals).toEqual({ passed: 0, failed: 0, blocked: 1 });
+    // The browser typed each row's own values; the blocked row typed nothing.
+    expect(h.world.filled).toEqual([...rowValues[0]!, ...rowValues[1]!]);
+  });
+
+  it("keeps every cell out of responses, logs and ICA requests", async () => {
+    const logged: string[] = [];
+    for (const method of ["log", "info", "warn", "error", "debug"] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(" ")));
+    }
+    const h = await harness({ steps });
+    h.world.onAction = (action, _description, value) => {
+      if (action === "fill" && value === rowValues[1]![1]) throw new Error(`Cannot type ${value} here`);
+    };
+    const reply = await h.post(runBody({ cases: [outlineCase("TC-001")] }));
+    const id = JSON.parse(reply.body).runId as string;
+    const bodies = [reply.body, JSON.stringify(await h.settle(id)), (await h.app.inject({ method: "GET", url: `/api/runs/${id}` })).body];
+
+    const failedStep = JSON.parse(bodies[1]!).result.cases[0].rows[1].trace.find((entry: { status: string }) => entry.status === "failed");
+    expect(failedStep.observed).toContain("[redacted]");
+    for (const [label, text] of [
+      ["responses", bodies.join("\n")],
+      ["access logs", JSON.stringify(h.logs)],
+      ["console output", logged.join("\n")],
+      ["ICA requests", JSON.stringify(h.icaCalls)],
+    ] as const) {
+      expect(text, label).not.toContain(SENTINEL);
+    }
+  });
+
+  it("counts every row toward a limit of 30 executions and answers 400 in Spanish, before anything is launched", async () => {
+    const h = await harness({ steps });
+    const many = (id: string) => outlineCase(id, Array.from({ length: 8 }, (_, index) => [`u${index}`, `p${index}`]));
+    const reply = await h.post(runBody({ cases: [many("TC-001"), many("TC-002"), many("TC-003"), many("TC-004")] }));
+    expect(reply.statusCode).toBe(400);
+    expect(JSON.parse(reply.body).error.message).toContain("como máximo 30 ejecuciones");
+    expect(JSON.parse(reply.body).error.message).toContain("32");
+    expect(h.world.launches).toHaveLength(0);
+    const config = JSON.parse((await h.app.inject({ method: "GET", url: "/api/runs/config" })).body);
+    expect(config.limits.maxExecutions).toBe(30);
+  });
+
+  it("starts every outline row as pending, so the live view can list 'Ejemplo 1 de 3' before the run reaches it", async () => {
+    const h = await harness({ steps });
+    const id = await startRun(h, runBody({ cases: [outlineCase("TC-001", [["a", "b"], ["c", "d"]])] }));
+    const first = await h.get(id);
+    expect(first.json.progress.cases[0].rows).toHaveLength(2);
+    await h.settle(id);
   });
 });
 

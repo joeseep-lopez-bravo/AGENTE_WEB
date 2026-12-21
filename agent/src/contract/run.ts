@@ -62,6 +62,28 @@ export const FailureDetailSchema = z.strictObject({
   screenshot: z.string().min(1).optional(),
 });
 
+/** Which row of an outline a result or an event belongs to: "Ejemplo `index` de `total`" (G-14). */
+export const RowRefSchema = z.strictObject({ index: position, total: position });
+
+/**
+ * One run of an outline, for one row of its Examples table (G-14). It carries the NAMES of the columns and never a cell
+ * value (X-27): the values are the person's test data and are redacted like any other.
+ */
+export const RowResultSchema = z.strictObject({
+  index: position,
+  total: position,
+  /** The column names of the table: the data this row filled in. Names only. */
+  columns: z.array(z.string().min(1).max(40)).max(8),
+  verdict: z.enum(CASE_VERDICTS),
+  /** Why the row is blocked (`falta el dato usuario` for an empty cell), naming what was tried last. */
+  reason: z.string().min(1).optional(),
+  trace: z.array(TraceEntrySchema),
+  reached: count,
+  totalSteps: count,
+  failure: FailureDetailSchema.optional(),
+  durationMs: count,
+});
+
 export const CaseResultSchema = z.strictObject({
   caseId: z.string().min(1),
   title: z.string().min(1),
@@ -75,6 +97,12 @@ export const CaseResultSchema = z.strictObject({
   totalSteps: count,
   failure: FailureDetailSchema.optional(),
   durationMs: count,
+  /**
+   * Only for a Scenario Outline: one result per row of the table, in order (G-14). The case verdict is `failed` when a
+   * row failed, `passed` only when every row passed, otherwise `blocked`. `trace`, `reached` and `failure` of the case
+   * are those of the row that best explains the verdict (the first failed one, else the first that ran).
+   */
+  rows: z.array(RowResultSchema).max(10).optional(),
 });
 
 export const RunTotalsSchema = z.strictObject({ passed: count, failed: count, blocked: count });
@@ -119,6 +147,7 @@ export const RunEventSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("step_started"),
     caseId: z.string(),
+    row: RowRefSchema.optional(),
     index: position,
     advances: z.union([position, z.literal("obstacle")]),
     /** The step's action, or `give_up` for a note (X-69): the live view labels it. */
@@ -127,10 +156,11 @@ export const RunEventSchema = z.discriminatedUnion("type", [
     reason: z.string(),
   }),
   /** The case reached a new step, or started: `reached` of `total` case steps (X-50). */
-  z.strictObject({ type: z.literal("case_progress"), caseId: z.string(), reached: count, total: count }),
+  z.strictObject({ type: z.literal("case_progress"), caseId: z.string(), reached: count, total: count, row: RowRefSchema.optional() }),
   z.strictObject({
     type: z.literal("step_finished"),
     caseId: z.string(),
+    row: RowRefSchema.optional(),
     index: position,
     status: z.enum(TRACE_STATUSES),
     observed: z.string().optional(),
@@ -139,6 +169,9 @@ export const RunEventSchema = z.discriminatedUnion("type", [
     evidence: z.string().optional(),
     interpretation: z.string().optional(),
   }),
+  /** A row of an outline starts / ends: the live view labels it "Ejemplo 1 de 3". The case has its own `case_started` and `case_finished`. */
+  z.strictObject({ type: z.literal("row_started"), caseId: z.string(), row: RowRefSchema }),
+  z.strictObject({ type: z.literal("row_finished"), caseId: z.string(), row: RowRefSchema, result: RowResultSchema }),
   z.strictObject({ type: z.literal("case_finished"), caseId: z.string(), result: CaseResultSchema }),
   z.strictObject({ type: z.literal("run_finished"), status: z.enum(RUN_STATUSES), totals: RunTotalsSchema }),
 ]);
@@ -150,6 +183,8 @@ export type ExplorationStatus = (typeof EXPLORATION_STATUSES)[number];
 export type TraceEntry = z.infer<typeof TraceEntrySchema>;
 export type FailureDetail = z.infer<typeof FailureDetailSchema>;
 export type CaseResult = z.infer<typeof CaseResultSchema>;
+export type RowRef = z.infer<typeof RowRefSchema>;
+export type RowResult = z.infer<typeof RowResultSchema>;
 export type RunTotals = z.infer<typeof RunTotalsSchema>;
 export type RunResult = z.infer<typeof RunResultSchema>;
 export type RunEvent = z.infer<typeof RunEventSchema>;

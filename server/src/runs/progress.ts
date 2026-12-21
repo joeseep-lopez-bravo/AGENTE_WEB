@@ -1,4 +1,4 @@
-import type { CaseResult, ExplorationStatus, RunEvent, TestCase, TraceEntry } from "@hackaton/qa-agent";
+import { exampleRows, type CaseResult, type ExplorationStatus, type RowResult, type RunEvent, type TestCase, type TraceEntry } from "@hackaton/qa-agent";
 
 /**
  * What the browser polls (X-19, X-46): every selected case with the steps the agent decided, appended as the
@@ -31,6 +31,18 @@ export interface StepProgress {
   readonly interpretation?: string;
 }
 
+export interface RowProgress {
+  /** From 1: "Ejemplo `index` de `total`" (G-14). */
+  readonly index: number;
+  readonly total: number;
+  readonly status: CaseProgressStatus;
+  readonly reached: number;
+  readonly totalSteps: number;
+  readonly steps: readonly StepProgress[];
+  /** The result of the row, once it finished. */
+  readonly result?: RowResult;
+}
+
 export interface CaseProgress {
   readonly caseId: string;
   readonly title: string;
@@ -39,6 +51,8 @@ export interface CaseProgress {
   readonly reached: number;
   readonly totalSteps: number;
   readonly steps: readonly StepProgress[];
+  /** A Scenario Outline only: one entry per row of its Examples table, with its own steps (G-14). */
+  readonly rows?: readonly RowProgress[];
   /** The final result of the case, once it finished. */
   readonly result?: CaseResult;
 }
@@ -55,7 +69,20 @@ export function initialProgress(cases: readonly TestCase[], willExplore: boolean
     totalCases: cases.length,
     exploration: willExplore ? "pending" : "skipped",
     pagesExplored: 0,
-    cases: cases.map((testCase) => ({ caseId: testCase.id, title: testCase.title, status: "pending", reached: 0, totalSteps: testCase.steps.length, steps: [] })),
+    cases: cases.map((testCase) => {
+      const total = exampleRows(testCase.gherkin).length;
+      return {
+        caseId: testCase.id,
+        title: testCase.title,
+        status: "pending",
+        reached: 0,
+        totalSteps: testCase.steps.length,
+        steps: [],
+        ...(total === 0
+          ? {}
+          : { rows: Array.from({ length: total }, (_, offset): RowProgress => ({ index: offset + 1, total, status: "pending", reached: 0, totalSteps: testCase.steps.length, steps: [] })) }),
+      };
+    }),
   };
 }
 
@@ -78,6 +105,36 @@ function updateCase(progress: RunProgress, caseId: string, change: (current: Cas
   return { ...progress, cases: progress.cases.map((current) => (current.caseId === caseId ? change(current) : current)) };
 }
 
+/** Changes one row of a case; a row the case does not know (an event for a case without a table) changes nothing. */
+function updateRow(progress: RunProgress, caseId: string, index: number, change: (current: RowProgress) => RowProgress): RunProgress {
+  return updateCase(progress, caseId, (current) => ({
+    ...current,
+    ...(current.rows === undefined ? {} : { rows: current.rows.map((row) => (row.index === index ? change(row) : row)) }),
+  }));
+}
+
+const startedStep = (event: Extract<RunEvent, { type: "step_started" }>): StepProgress => ({
+  index: event.index,
+  description: event.description,
+  reason: event.reason,
+  advances: event.advances,
+  ...(event.action === undefined ? {} : { action: event.action }),
+  status: "running",
+});
+
+const finishedStep = (step: StepProgress, event: Extract<RunEvent, { type: "step_finished" }>): StepProgress =>
+  step.index === event.index
+    ? {
+        ...step,
+        status: event.status,
+        ...(event.observed === undefined ? {} : { observed: event.observed }),
+        ...(event.screenshot === undefined ? {} : { screenshot: event.screenshot }),
+        ...(event.verifiedBy === undefined ? {} : { verifiedBy: event.verifiedBy }),
+        ...(event.evidence === undefined ? {} : { evidence: event.evidence }),
+        ...(event.interpretation === undefined ? {} : { interpretation: event.interpretation }),
+      }
+    : step;
+
 /** Pure: the progress after one more event. */
 export function applyEvent(progress: RunProgress, event: RunEvent): RunProgress {
   switch (event.type) {
@@ -85,33 +142,30 @@ export function applyEvent(progress: RunProgress, event: RunEvent): RunProgress 
       return { ...progress, exploration: event.exploration, pagesExplored: event.pages };
     case "case_started":
       return updateCase(progress, event.caseId, (current) => ({ ...current, status: "running" }));
+    case "row_started":
+      return updateRow(progress, event.caseId, event.row.index, (row) => ({ ...row, status: "running" }));
+    case "row_finished":
+      return updateRow(progress, event.caseId, event.row.index, (row) => ({
+        ...row,
+        status: event.result.verdict,
+        reached: event.result.reached,
+        totalSteps: event.result.totalSteps,
+        steps: event.result.trace.length > 0 ? event.result.trace.map(fromTrace) : row.steps,
+        result: event.result,
+      }));
     case "case_progress":
+      if (event.row !== undefined) return updateRow(progress, event.caseId, event.row.index, (row) => ({ ...row, reached: event.reached, totalSteps: event.total }));
       return updateCase(progress, event.caseId, (current) => ({ ...current, reached: event.reached, totalSteps: event.total }));
     case "step_started":
-      return updateCase(progress, event.caseId, (current) => ({
-        ...current,
-        steps: [
-          ...current.steps.filter((step) => step.index !== event.index),
-          { index: event.index, description: event.description, reason: event.reason, advances: event.advances, ...(event.action === undefined ? {} : { action: event.action }), status: "running" },
-        ],
-      }));
+      if (event.row !== undefined) {
+        return updateRow(progress, event.caseId, event.row.index, (row) => ({ ...row, steps: [...row.steps.filter((step) => step.index !== event.index), startedStep(event)] }));
+      }
+      return updateCase(progress, event.caseId, (current) => ({ ...current, steps: [...current.steps.filter((step) => step.index !== event.index), startedStep(event)] }));
     case "step_finished":
-      return updateCase(progress, event.caseId, (current) => ({
-        ...current,
-        steps: current.steps.map((step) =>
-          step.index === event.index
-            ? {
-                ...step,
-                status: event.status,
-                ...(event.observed === undefined ? {} : { observed: event.observed }),
-                ...(event.screenshot === undefined ? {} : { screenshot: event.screenshot }),
-                ...(event.verifiedBy === undefined ? {} : { verifiedBy: event.verifiedBy }),
-                ...(event.evidence === undefined ? {} : { evidence: event.evidence }),
-                ...(event.interpretation === undefined ? {} : { interpretation: event.interpretation }),
-              }
-            : step,
-        ),
-      }));
+      if (event.row !== undefined) {
+        return updateRow(progress, event.caseId, event.row.index, (row) => ({ ...row, steps: row.steps.map((step) => finishedStep(step, event)) }));
+      }
+      return updateCase(progress, event.caseId, (current) => ({ ...current, steps: current.steps.map((step) => finishedStep(step, event)) }));
     case "case_finished":
       return updateCase(progress, event.caseId, (current) => ({
         ...current,
