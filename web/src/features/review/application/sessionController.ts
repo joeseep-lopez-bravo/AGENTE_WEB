@@ -2,12 +2,14 @@ import type { ReviewRequest } from "@contract";
 import type { CasesKind } from "../domain/chain";
 import {
   improveRequestWithModel,
+  reviewRequestWithGherkin,
   reviewRequestWithModel,
   verifyRequestWithModel,
 } from "../domain/models";
 import type { ReviewDecision } from "../domain/reviewState";
 import type { Clock, ReviewService } from "./ports";
 import { executeImprove, executeReview, executeVerify } from "./executeReview";
+import { createGherkinChoice, type GherkinChoice } from "./gherkinChoice";
 import { createModelChoice, type ModelChoice } from "./modelChoice";
 import {
   MAX_WAIT_MS,
@@ -26,6 +28,8 @@ export interface SessionControllerOptions {
    * it is read when a step starts, so a change applies to the next step only. Defaults to no choice.
    */
   readonly modelChoice?: ModelChoice;
+  /** The "Escribir los casos en Gherkin" box. It is read when a cases request starts. Defaults to off. */
+  readonly gherkinChoice?: GherkinChoice;
   /** Hard stop for a review call. Defaults to 7 minutes. */
   readonly maxWaitMs?: number;
   readonly initialState?: SessionState;
@@ -86,6 +90,7 @@ interface ActiveRun {
 export function createSessionController(options: SessionControllerOptions): SessionController {
   const { service, clock } = options;
   const modelChoice = options.modelChoice ?? createModelChoice();
+  const gherkinChoice = options.gherkinChoice ?? createGherkinChoice();
   const maxWaitMs = options.maxWaitMs ?? MAX_WAIT_MS;
   let state: SessionState = options.initialState ?? initialSessionState();
   if (options.autoCases !== undefined) {
@@ -121,7 +126,7 @@ export function createSessionController(options: SessionControllerOptions): Sess
         dispatch({ type: "verify_outcome_received", runId, outcome }),
       );
     } else {
-      void executeReview(service, reviewRequestWithModel(request, model), { signal: abort.signal }).then((outcome) =>
+      void executeReview(service, reviewRequestWithGherkin(reviewRequestWithModel(request, model), gherkinChoice.get()), { signal: abort.signal }).then((outcome) =>
         dispatch({ type: "outcome_received", runId, outcome }),
       );
     }

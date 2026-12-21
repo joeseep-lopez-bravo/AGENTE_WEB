@@ -173,6 +173,7 @@ export function CasesTab({ state, onClose, onProvisional, onGoToView, onGoToDepe
         coverageItems={coverageMetaOf(response, chain.cases?.meta).coverageItems ?? []}
         onReview={onReview}
         onGoToDependency={onGoToDependency}
+        language={state.request.language}
       />
     </div>
   );

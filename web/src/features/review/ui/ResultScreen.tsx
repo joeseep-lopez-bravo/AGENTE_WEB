@@ -487,6 +487,7 @@ export function ResultScreen({ state, memory }: { readonly state: CompletedState
         <RunDialog
           cases={runDialogCases}
           dataAuthorization={request.dataAuthorization}
+          language={request.language}
           provisional={chain.cases !== null && !chain.cases.closed}
         />
       ) : null}

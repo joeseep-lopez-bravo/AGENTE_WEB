@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { createDevFixtures, type DevFixtures } from "./devFixtures";
 import {
+  createExamplesStore,
+  createGherkinChoice,
   createModelChoice,
   createRunController,
   createSessionController,
@@ -76,10 +78,12 @@ export function App({
       throw new Error("A ReviewService is required.");
     }
     const modelChoice = createModelChoice();
+    const gherkinChoice = createGherkinChoice();
     const controller = createSessionController({
       service: reviewService,
       clock,
       modelChoice,
+      gherkinChoice,
       autoCases,
       ...(maxWaitMs === undefined ? {} : { maxWaitMs }),
     });
@@ -88,6 +92,8 @@ export function App({
       controller,
       clock,
       modelChoice,
+      gherkin: gherkinChoice,
+      exampleTables: createExamplesStore(),
       // The selector chooses the fixture scenario, so it has nothing to do with a real service.
       scenarioStore: showScenarioSelector && fixtures !== null ? fixtures.scenarioStore : null,
       // The "Modo demostración" notice appears exactly when the answers come from fixtures.

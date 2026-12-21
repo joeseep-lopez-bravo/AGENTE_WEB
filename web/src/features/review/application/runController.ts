@@ -1,4 +1,5 @@
 import type { RunSource, StartRunRequest } from "../domain/execution";
+import type { ReportGherkin } from "../domain/gherkinCases";
 import { RUN_POLL_INTERVAL_MS, START_INVALID_MESSAGE, START_UNREACHABLE_MESSAGE, isTerminalStatus } from "../domain/execution";
 import type { Clock, RunService } from "./ports";
 import type { ModelChoice } from "./modelChoice";
@@ -30,7 +31,7 @@ export interface RunController {
    * Sends the one start request. Its test data values are not kept anywhere once the call is made. `source` says
    * where the cases came from; it stays in the view and is never sent to the server.
    */
-  start(input: RunStartInput, source?: RunSource, editedCaseIds?: readonly string[]): void;
+  start(input: RunStartInput, source?: RunSource, editedCaseIds?: readonly string[], gherkin?: Readonly<Record<string, ReportGherkin>>): void;
   cancel(): void;
   /** After three failed polls: asks the server about the same run again. */
   retryConnection(): void;
@@ -152,12 +153,12 @@ export function createRunController(options: RunControllerOptions): RunControlle
       dispatch({ type: "close_config" });
     },
 
-    start(input, source = "review", editedCaseIds = []) {
+    start(input, source = "review", editedCaseIds = [], gherkin = {}) {
       if (state.phase !== "configuring") {
         return;
       }
       const modelToSend = options.modelChoice?.modelToSend();
-      dispatch({ type: "start_requested", baseUrl: input.baseUrl, source, editedCaseIds });
+      dispatch({ type: "start_requested", baseUrl: input.baseUrl, source, editedCaseIds, gherkin });
       startAbort?.abort();
       const abort = new AbortController();
       startAbort = abort;

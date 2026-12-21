@@ -3,11 +3,13 @@ import {
   EXECUTION_TEST_DATA_CHECKBOX_LABEL,
   EXECUTION_TEST_DATA_EXPORT_WARNING,
   MAX_TEST_DATA_ROWS,
+  buildFeatureExport,
   buildJsonExport,
   buildMarkdownExport,
   buildStatement,
   countDecisions,
   exportFileName,
+  gherkinCasesToExport,
   hasCases,
   reviewProgress,
   validateTestDataRows,
@@ -16,7 +18,7 @@ import {
   type ExportScope,
   type RowErrors,
 } from "../index";
-import { useSessionApi } from "./context";
+import { useExamples, useSessionApi } from "./context";
 import { Dialog } from "./Dialog";
 import { downloadTextFile } from "./download";
 import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
@@ -31,6 +33,7 @@ interface ExportDialogProps {
 /** Export as Markdown or JSON, from the result header (W-20, W-21). Exporting marks the work as exported. */
 export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClose }: ExportDialogProps) {
   const { controller, clock, testData } = useSessionApi();
+  const { typed: typedExamples } = useExamples();
   const nameId = useId();
   const scopeHintId = useId();
   const dataHintId = useId();
@@ -50,7 +53,7 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
     cases === null ? null : cases.closed ? "los casos de la historia cerrada" : "los casos provisionales, marcados como tales",
   ].filter((part) => part !== null);
 
-  const run = (format: "md" | "json") => {
+  const run = (format: "md" | "json" | "feature") => {
     const scope: ExportScope = withCases && approvedOnly ? "approved_test_cases" : "full";
     let executionTestData: readonly ExecutionTestDataEntry[] | undefined;
     if (includeData) {
@@ -74,7 +77,19 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
       round: state.round,
       chain: state.chain,
       ...(executionTestData === undefined ? {} : { executionTestData }),
+      // The tables the person completed go in the file only with the test data, under the same box (G-15).
+      ...(executionTestData === undefined ? {} : { executionExamples: typedExamples }),
     };
+    if (format === "feature") {
+      const feature = buildFeatureExport(input);
+      if (feature === null) {
+        return;
+      }
+      downloadTextFile(feature.fileName, feature.content, "text/plain;charset=utf-8", clock);
+      controller.markExported();
+      setLastExport(`Archivo ${feature.fileName} generado en su equipo.`);
+      return;
+    }
     const content = format === "md" ? buildMarkdownExport(input) : buildJsonExport(input);
     const fileName = exportFileName(format, scope, exportedAt);
     downloadTextFile(fileName, content, format === "md" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8", clock);
@@ -82,6 +97,18 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
     // The status line is a live region inside the dialog, which is where a screen reader is listening.
     setLastExport(`Archivo ${fileName} generado en su equipo.`);
   };
+  // ".feature" is offered only when at least one case of the file has Gherkin (G-06).
+  const hasFeature =
+    withCases &&
+    gherkinCasesToExport({
+      request: state.request,
+      response: state.response,
+      review: state.review,
+      reviewerName,
+      exportedAt: new Date(clock.now()),
+      scope: approvedOnly ? "approved_test_cases" : "full",
+      chain: state.chain,
+    }).length > 0;
 
   return (
     <Dialog
@@ -97,6 +124,11 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
           <button type="button" className="button button-primary" data-test-id="export-json" onClick={() => run("json")}>
             Exportar JSON
           </button>
+          {hasFeature ? (
+            <button type="button" className="button button-primary" data-test-id="export-feature" onClick={() => run("feature")}>
+              Exportar .feature
+            </button>
+          ) : null}
           <button type="button" className="button button-secondary" data-test-id="export-close" onClick={onClose}>
             Cerrar
           </button>
@@ -163,7 +195,7 @@ export function ExportDialog({ state, reviewerName, onReviewerNameChange, onClos
           <TestDataEditor
             idPrefix="export-data"
             hintTestId="export-data-hint"
-            hint="Estos datos se escribirán en el archivo exportado, con su valor, y son los mismos que pide el diálogo de ejecución."
+            hint={`Estos datos se escribirán en el archivo exportado, con su valor, y son los mismos que pide el diálogo de ejecución.${hasFeature ? " También se escriben los valores de las tablas de ejemplos que haya completado." : ""}`}
             rows={rows}
             onRowsChange={(next) => {
               setDataErrors(undefined);

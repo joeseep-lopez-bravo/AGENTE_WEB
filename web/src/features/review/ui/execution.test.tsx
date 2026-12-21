@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createModelChoice, createRunController, createSessionController, createTestDataStore } from "../index";
+import { createExamplesStore, createGherkinChoice, createModelChoice, createRunController, createSessionController, createTestDataStore } from "../index";
 import { SessionApiContext, type SessionApi } from "./index";
 import { RunDialog } from "./RunDialog";
 import { captureDownloads } from "../../../test/downloads";
@@ -302,6 +302,8 @@ describe("the dialog (X-21)", () => {
       controller: createSessionController({ service: { review: vi.fn(), improve: vi.fn(), verify: vi.fn() }, clock }),
       clock,
       modelChoice: createModelChoice(),
+      gherkin: createGherkinChoice(),
+      exampleTables: createExamplesStore(),
       scenarioStore: null,
       simulated: false,
       runs: { controller, service },

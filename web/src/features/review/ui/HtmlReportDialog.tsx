@@ -18,6 +18,7 @@ import {
   type ReportFieldErrors,
   type ReportFieldName,
   type ReportFields,
+  type ReportGherkin,
   type RunSnapshot,
   type RunSource,
 } from "../index";
@@ -31,6 +32,8 @@ interface HtmlReportDialogProps {
   readonly baseUrl: string;
   readonly source: RunSource;
   readonly editedCaseIds: readonly string[];
+  /** The Gherkin lines of the cases that have them, for the report. */
+  readonly gherkin?: Readonly<Record<string, ReportGherkin>>;
   /** Called when the dialog closes. `message` is what to say next to the export buttons when a file was saved. */
   readonly onClose: (message?: string) => void;
 }
@@ -49,7 +52,7 @@ const isAbortError = (error: unknown): boolean => typeof error === "object" && e
  * the images of the run (progress and Cancel, which aborts the reads), builds the file in this browser and saves it. A
  * failure shows its Spanish message with a retry.
  */
-export function HtmlReportDialog({ runId, run, baseUrl, source, editedCaseIds, onClose }: HtmlReportDialogProps) {
+export function HtmlReportDialog({ runId, run, baseUrl, source, editedCaseIds, gherkin = {}, onClose }: HtmlReportDialogProps) {
   const { runs, clock } = useSessionApi();
   const announce = useAnnounce();
   const baseId = useId();
@@ -99,6 +102,7 @@ export function HtmlReportDialog({ runId, run, baseUrl, source, editedCaseIds, o
       baseUrl,
       source,
       editedCaseIds,
+      gherkin,
       exportedAt,
       title: fields.title,
       responsible: fields.responsible,

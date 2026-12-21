@@ -48,6 +48,12 @@ h4{font-size:1rem}
 .stopped{background:var(--warn-bg);color:var(--warn-text);border-left:4px solid var(--warn-text);border-radius:8px;padding:12px 16px;margin:16px 0;overflow-wrap:anywhere}
 .stopped p{margin:4px 0 0}
 .steps{list-style:none;padding:0;margin:16px 0 0}
+.gherkin{background:var(--neutral-bg);color:var(--neutral-text);border-radius:8px;padding:8px 14px;margin:12px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875rem}
+.gherkin p{margin:2px 0;overflow-wrap:anywhere}
+.gk{font-weight:700;color:var(--indigo)}
+.example{border-top:1px solid var(--border);margin-top:16px;padding-top:12px;scroll-margin-top:16px}
+.row-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.row-head h4{flex:1 1 200px}
 .step{border-left:4px solid var(--border);padding:4px 0 4px 16px;margin:0 0 20px;scroll-margin-top:16px}
 .step.s-ok{border-left-color:var(--ok-text)}
 .step.s-failed{border-left-color:var(--danger-text)}

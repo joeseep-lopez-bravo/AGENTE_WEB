@@ -5,25 +5,31 @@ import {
   DECISION_LABEL,
   NO_TEST_CASE_FILTER,
   CHAIN_LABEL,
+  GHERKIN_BLOCK_HEADING,
   PRIORITY_LABEL,
   RISK_LABEL,
   TECHNIQUE_LABEL,
   TEST_TYPE_LABEL,
   describeDependencies,
+  effectiveExamples,
   filterTestCases,
   formatSourceRef,
   formatTestCaseText,
   getTestCaseReview,
+  gherkinClipboardText,
+  hasGherkin,
   type DependencyView,
+  type GherkinLanguage,
   type ReviewDecision,
   type ReviewState,
   type TestCaseFilter,
   type TestCaseReview,
 } from "../index";
 import { copyToClipboard } from "./clipboard";
-import { useAnnounce } from "./context";
+import { useAnnounce, useExamples, useTestData } from "./context";
 import { Disclosure } from "./Disclosure";
 import { FilterSelect, optionsFromLabels } from "./FilterSelect";
+import { GherkinBlock } from "./GherkinBlock";
 import {
   BulkToolbar,
   CommentBox,
@@ -63,6 +69,8 @@ interface TestCaseRowProps {
   readonly selected: boolean;
   readonly onToggleSelect: (id: string) => void;
   readonly onReview: DispatchReview;
+  /** The language of the story: the keywords of the Gherkin block. */
+  readonly language: GherkinLanguage;
 }
 
 const TestCaseRow = memo(function TestCaseRow({
@@ -76,8 +84,11 @@ const TestCaseRow = memo(function TestCaseRow({
   selected,
   onToggleSelect,
   onReview,
+  language,
 }: TestCaseRowProps) {
   const announce = useAnnounce();
+  const { typed: typedExamples } = useExamples();
+  const { entries: testDataEntries } = useTestData();
   const commentBoxId = useId();
   const [commentOpen, setCommentOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -94,7 +105,8 @@ const TestCaseRow = memo(function TestCaseRow({
 
   const copy = () => {
     const assumptions = relied.flatMap(({ assumption }) => (assumption === undefined ? [] : [assumption]));
-    void copyToClipboard(formatTestCaseText(testCase, assumptions)).then((ok) => {
+    const gherkinText = hasGherkin(testCase) ? `\n\n${GHERKIN_BLOCK_HEADING}:\n${gherkinClipboardText(testCase, language, effectiveExamples(testCase, typedExamples, testDataEntries))}` : "";
+    void copyToClipboard(`${formatTestCaseText(testCase, assumptions)}${gherkinText}`).then((ok) => {
       const message = ok
         ? `Caso ${testCase.id} copiado al portapapeles.`
         : "No se pudo copiar automáticamente. Seleccione el texto del caso y cópielo manualmente.";
@@ -139,6 +151,11 @@ const TestCaseRow = memo(function TestCaseRow({
               Riesgo {RISK_LABEL[testCase.riskLevel].toLowerCase()}
             </span>
           )}
+          {hasGherkin(testCase) ? (
+            <span className="chip" data-test-id={testId(base, "gherkin-chip")}>
+              {testCase.gherkin.examples === undefined ? "Gherkin" : `Gherkin: esquema con ${testCase.gherkin.examples.rows.length === 1 ? "1 ejemplo" : `${effectiveExamples(testCase, typedExamples, testDataEntries)?.rows.length ?? testCase.gherkin.examples.rows.length} ejemplos`}`}
+            </span>
+          ) : null}
           {provisional ? (
             <span className="chip chip-provisional" data-test-id={testId(base, "provisional")}>
               {CHAIN_LABEL.provisional}
@@ -206,6 +223,7 @@ const TestCaseRow = memo(function TestCaseRow({
             <TestCaseEditor
               original={original}
               current={testCase}
+              language={language}
               onSave={(patch) => {
                 onReview({ type: "edit_test_case", id: original.id, patch });
                 setEditing(false);
@@ -213,7 +231,9 @@ const TestCaseRow = memo(function TestCaseRow({
               onCancel={() => setEditing(false)}
             />
           ) : (
-            <dl className="details">
+            <>
+              {hasGherkin(testCase) ? <GherkinBlock testCase={testCase} language={language} baseId={base} /> : null}
+              <dl className="details">
               <dt>Origen</dt>
               <dd>{testCase.sourceRefs.map(formatSourceRef).join(", ")}</dd>
               <dt>Técnica</dt>
@@ -284,6 +304,7 @@ const TestCaseRow = memo(function TestCaseRow({
                 )}
               </dd>
             </dl>
+            </>
           )}
 
           {edited && showOriginal ? (
@@ -357,9 +378,11 @@ interface TestCasesViewProps {
   readonly coverageItems?: readonly CoverageItem[];
   readonly onReview: DispatchReview;
   readonly onGoToDependency: (dependency: DependencyView) => void;
+  /** The language of the story, for the keywords of the Gherkin blocks. Defaults to Spanish. */
+  readonly language?: GherkinLanguage;
 }
 
-export function TestCasesView({ testCases, assumptions, review, response, coverageItems = [], onReview, onGoToDependency }: TestCasesViewProps) {
+export function TestCasesView({ testCases, assumptions, review, response, coverageItems = [], onReview, onGoToDependency, language = "es" }: TestCasesViewProps) {
   const [filter, setFilter] = useState<TestCaseFilter>(NO_TEST_CASE_FILTER);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -457,6 +480,7 @@ export function TestCasesView({ testCases, assumptions, review, response, covera
               selected={selectedIds.has(testCase.id)}
               onToggleSelect={onToggleSelect}
               onReview={onReview}
+              language={language}
             />
           ))}
         </ul>

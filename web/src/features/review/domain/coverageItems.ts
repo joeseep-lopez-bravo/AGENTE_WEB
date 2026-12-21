@@ -1,4 +1,4 @@
-import type { CoverageItem, ResponseMeta, TestCase } from "@contract";
+import { gherkinCheckMessageEs, type CoverageItem, type ResponseMeta, type TestCase } from "@contract";
 
 /**
  * The coverage items of the two-stage design (K-11): which item each case covers, whether the main flow has a case,
@@ -75,7 +75,7 @@ export function describeCoverageCheck(entry: string): string {
       ? "La corrección automática del análisis de pruebas (etapa 1) no se pudo completar."
       : "La corrección automática del diseño de los casos (etapa 2) no se pudo completar.";
   }
-  return CHECK_SENTENCES[code] ?? GENERIC_CHECK_SENTENCE;
+  return CHECK_SENTENCES[code] ?? gherkinCheckMessageEs(code) ?? GENERIC_CHECK_SENTENCE;
 }
 
 /** Plain sentences for a list of checks, each said once and in the order of the first appearance. */

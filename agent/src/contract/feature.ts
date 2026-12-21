@@ -101,6 +101,16 @@ export function renderFeature(cases: readonly FeatureCase[], options: RenderFeat
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * The block of ONE case (its tags, the `Scenario` or `Scenario Outline`, its steps and its `Examples`), to copy and paste into
+ * a `.feature` file that already has its `Feature` line. Empty when the case has no Gherkin. The indentation is that of a
+ * scenario inside a feature.
+ */
+export function renderScenario(testCase: FeatureCase, options: { readonly language: GherkinLanguage; readonly includeData?: boolean }): string {
+  if (testCase.gherkin === undefined) return "";
+  return `${scenarioBlock(testCase, GHERKIN_KEYWORDS[options.language], options.includeData === true).join("\n")}\n`;
+}
+
 /** The name of the file for a story: lowercase, accents removed, dashes, never empty. */
 export function featureFileName(storyTitle: string): string {
   const slug = storyTitle

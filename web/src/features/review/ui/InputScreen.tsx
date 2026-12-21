@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import {
   EXAMPLE_STORIES,
+  GHERKIN_CHECKBOX_HINT,
+  GHERKIN_CHECKBOX_LABEL,
   INPUT_LIMITS,
   addCriterion,
   criterionIdAt,
@@ -26,7 +28,7 @@ import {
   type ResultLanguage,
   type SavedCasesLoad,
 } from "../index";
-import { useSessionApi } from "./context";
+import { useGherkinChoice, useSessionApi } from "./context";
 import { DevScenarioSelector } from "./devTools";
 import { Disclosure } from "./Disclosure";
 import { FocusHeading } from "./FocusHeading";
@@ -126,6 +128,7 @@ export function InputScreen({
   readonly focusOnReturn?: boolean;
 }) {
   const { controller, scenarioStore, examples = EXAMPLE_STORIES } = useSessionApi();
+  const gherkin = useGherkinChoice();
   const { draft } = state;
   const formRef = useRef<HTMLFormElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -178,6 +181,9 @@ export function InputScreen({
       const result = importRequestJson(await file.text());
       if (result.ok) {
         change(result.draft);
+        if (result.gherkin !== undefined) {
+          gherkin.set(result.gherkin);
+        }
         setImportMessage({ kind: "ok", text: `Solicitud importada desde ${file.name}.` });
       } else {
         setImportMessage({ kind: "error", text: result.message });
@@ -360,6 +366,22 @@ export function InputScreen({
               </div>
 
               <ModelSelect testId="input-model" label="Modelo" />
+            </div>
+
+            <div className="field">
+              <label className="checkbox" data-test-id="input-gherkin-setting">
+                <input
+                  type="checkbox"
+                  checked={gherkin.enabled}
+                  aria-describedby={`${importId}-gherkin-hint`}
+                  data-test-id="input-gherkin"
+                  onChange={(event) => gherkin.set(event.currentTarget.checked)}
+                />
+                {GHERKIN_CHECKBOX_LABEL}
+              </label>
+              <p id={`${importId}-gherkin-hint`} className="hint" data-test-id="input-gherkin-hint">
+                {GHERKIN_CHECKBOX_HINT}
+              </p>
             </div>
 
             {showAll && hasErrors ? (

@@ -8,6 +8,7 @@ import {
   type RunSnapshot,
   type RunSource,
 } from "../domain/execution";
+import type { ReportGherkin } from "../domain/gherkinCases";
 
 /**
  * State of the web execution (X-19, X-21). Separate from the review session: starting or watching a run never
@@ -32,6 +33,8 @@ export interface RunView {
   readonly source: RunSource;
   /** Cases the person edited before running (X-62, X-64): the reports and the spec mark them. Ids only, no content. */
   readonly editedCaseIds: readonly string[];
+  /** The Gherkin of the cases that have it, by case id: the reports show the lines. Lists and column names only, never a table value. */
+  readonly gherkin: Readonly<Record<string, ReportGherkin>>;
   /** The last snapshot the server sent. */
   readonly run: RunSnapshot | null;
   readonly connection: "ok" | "lost";
@@ -64,7 +67,7 @@ export type RunAction =
   | { readonly type: "close_config" }
   | { readonly type: "config_loading" }
   | { readonly type: "config_loaded"; readonly config: RunConfig | null }
-  | { readonly type: "start_requested"; readonly baseUrl: string; readonly source: RunSource; readonly editedCaseIds: readonly string[] }
+  | { readonly type: "start_requested"; readonly baseUrl: string; readonly source: RunSource; readonly editedCaseIds: readonly string[]; readonly gherkin?: Readonly<Record<string, ReportGherkin>> }
   | { readonly type: "start_rejected"; readonly message: string }
   | { readonly type: "start_accepted"; readonly runId: string }
   | { readonly type: "poll_answered"; readonly outcome: GetRunOutcome }
@@ -120,6 +123,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
               baseUrl: action.baseUrl,
               source: action.source,
               editedCaseIds: action.editedCaseIds,
+              gherkin: action.gherkin ?? {},
               run: null,
               connection: "ok",
               failedPolls: 0,
