@@ -71,7 +71,7 @@ export type SavedEditResult =
 
 /** Only the fields the editor offers. Anything else in a patch (an id, a status) is dropped: the id cannot change. */
 function editableFields(patch: TestCasePatch): TestCasePatch {
-  const { title, priority, type, preconditions, testData, steps, expectedResult, missingInformation } = patch;
+  const { title, priority, type, preconditions, testData, steps, expectedResult, missingInformation, gherkin } = patch;
   return {
     ...(title === undefined ? {} : { title }),
     ...(priority === undefined ? {} : { priority }),
@@ -81,6 +81,7 @@ function editableFields(patch: TestCasePatch): TestCasePatch {
     ...(steps === undefined ? {} : { steps }),
     ...(expectedResult === undefined ? {} : { expectedResult }),
     ...(missingInformation === undefined ? {} : { missingInformation }),
+    ...(gherkin === undefined ? {} : { gherkin }),
   };
 }
 

@@ -12,6 +12,7 @@ import {
   GIVE_UP_NOTE,
   GIVE_UP_TITLE,
   describeCaseProgress,
+  describeRow,
   describeStepKind,
   formatRunDuration,
   formatTokens,
@@ -23,7 +24,9 @@ import {
   verificationView,
   type RunSnapshot,
   type RunSource,
+  type StepProgress,
 } from "./execution";
+import type { ReportGherkin } from "./gherkinCases";
 
 /**
  * Exports of a run (X-23, X-45): the Playwright spec, written from the trace the agent left, and the report. Built in
@@ -39,6 +42,8 @@ export interface RunExportInput {
   readonly source?: RunSource;
   /** Cases edited on the saved-cases screen before the run (X-62): the reports and the spec mark them. */
   readonly editedCaseIds?: readonly string[];
+  /** The Gherkin of the cases that have it, by case id (lists and column names): the reports show the lines. */
+  readonly gherkin?: Readonly<Record<string, ReportGherkin>>;
   readonly exportedAt: Date;
 }
 
@@ -88,41 +93,47 @@ function resultOf(run: RunSnapshot, caseId: string): CaseResult | undefined {
   return run.result?.cases.find((item) => item.caseId === caseId);
 }
 
+/** One step as every report tells it: from the final trace when there is one, from the live steps while a run is cut short. */
+function reportStep(entry: StepProgress | CaseResult["trace"][number]) {
+  return {
+    index: entry.index,
+    ...(entry.action === undefined ? {} : { action: entry.action }),
+    ...(isGiveUpNote(entry) ? { note: GIVE_UP_NOTE } : {}),
+    advances: entry.advances,
+    image: entry.screenshot ?? null,
+    description: entry.description,
+    reason: entry.reason,
+    status: entry.status,
+    ...(entry.observed === undefined ? {} : { observed: entry.observed }),
+    ...(entry.verifiedBy === undefined ? {} : { verifiedBy: entry.verifiedBy }),
+    ...(entry.evidence === undefined ? {} : { evidence: entry.evidence }),
+    ...(entry.interpretation === undefined ? {} : { interpretation: entry.interpretation }),
+  };
+}
+
 /** The cases of a run as every report tells them: the verdict, the progress, the steps with their image ids and the failure. */
-export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) {
+export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[], gherkin: Readonly<Record<string, ReportGherkin>> = {}) {
   return run.progress.cases.map((progress) => {
     const result = resultOf(run, progress.caseId);
     // The trace of the result is the final record; while a run is cut short the live steps are what there is.
-    const steps =
-      result !== undefined
-        ? result.trace.map((entry) => ({
-            index: entry.index,
-            ...(entry.action === undefined ? {} : { action: entry.action }),
-            ...(isGiveUpNote(entry) ? { note: GIVE_UP_NOTE } : {}),
-            advances: entry.advances,
-            image: entry.screenshot ?? null,
-            description: entry.description,
-            reason: entry.reason,
-            status: entry.status,
-            ...(entry.observed === undefined ? {} : { observed: entry.observed }),
-            ...(entry.verifiedBy === undefined ? {} : { verifiedBy: entry.verifiedBy }),
-            ...(entry.evidence === undefined ? {} : { evidence: entry.evidence }),
-            ...(entry.interpretation === undefined ? {} : { interpretation: entry.interpretation }),
-          }))
-        : progress.steps.map((step) => ({
-            index: step.index,
-            ...(step.action === undefined ? {} : { action: step.action }),
-            ...(isGiveUpNote(step) ? { note: GIVE_UP_NOTE } : {}),
-            advances: step.advances,
-            image: step.screenshot ?? null,
-            description: step.description,
-            reason: step.reason,
-            status: step.status,
-            ...(step.observed === undefined ? {} : { observed: step.observed }),
-            ...(step.verifiedBy === undefined ? {} : { verifiedBy: step.verifiedBy }),
-            ...(step.evidence === undefined ? {} : { evidence: step.evidence }),
-            ...(step.interpretation === undefined ? {} : { interpretation: step.interpretation }),
-          }));
+    const steps = result !== undefined ? result.trace.map(reportStep) : progress.steps.map(reportStep);
+    // A Scenario Outline reports one section per row ("Ejemplo 1 de 3"); the case-level steps are those of the row that explains it.
+    const rows = (progress.rows ?? []).map((row) => {
+      const done = result?.rows?.find((candidate) => candidate.index === row.index) ?? row.result;
+      return {
+        index: row.index,
+        total: row.total,
+        label: describeRow(row),
+        verdict: row.status,
+        verdictLabel: CASE_STATUS_LABEL[row.status],
+        reachedSteps: done?.reached ?? row.reached,
+        totalSteps: done?.totalSteps ?? row.totalSteps,
+        ...(done?.reason === undefined ? {} : { reason: done.reason }),
+        steps: done !== undefined && done.trace.length > 0 ? done.trace.map(reportStep) : row.steps.map(reportStep),
+        ...(done?.failure === undefined ? {} : { failure: done.failure }),
+      };
+    });
+    const lines = gherkin[progress.caseId];
     return {
       caseId: progress.caseId,
       title: progress.title,
@@ -132,8 +143,10 @@ export function reportCases(run: RunSnapshot, editedCaseIds: readonly string[]) 
       reachedSteps: result?.reached ?? progress.reached,
       totalSteps: result?.totalSteps ?? progress.totalSteps,
       ...(result?.reason === undefined ? {} : { reason: result.reason }),
-      steps,
-      ...(result?.failure === undefined ? {} : { failure: result.failure }),
+      ...(lines === undefined ? {} : { gherkin: lines }),
+      ...(rows.length === 0 ? {} : { rows }),
+      steps: rows.length === 0 ? steps : [],
+      ...(result?.failure === undefined || rows.length > 0 ? {} : { failure: result.failure }),
     };
   });
 }
@@ -167,7 +180,7 @@ export function buildRunReportJson(input: RunExportInput): string {
         ...(run.error === undefined ? {} : { error: run.error }),
       },
       totals: totalsOf(run),
-      cases: reportCases(run, input.editedCaseIds ?? []),
+      cases: reportCases(run, input.editedCaseIds ?? [], input.gherkin),
     },
     null,
     2,
@@ -199,42 +212,63 @@ export function buildRunReportText(input: RunExportInput): string {
     ...(run.error === undefined ? [] : [`Error: ${run.error}`]),
     "",
   ];
+  const pushSteps = (steps: readonly StepProgress[] | NonNullable<CaseResult["trace"]>, indent: string) => {
+    for (const step of steps) {
+      if (isGiveUpNote(step)) {
+        lines.push(`${indent}${step.index}. [${STEP_STATUS_LABEL[step.status]}] (${describeStepKind(step)}) ${GIVE_UP_TITLE}`, `${indent}   Razón del agente: ${step.reason}`, `${indent}   ${GIVE_UP_NOTE}`);
+        continue;
+      }
+      const observed = step.observed === undefined || (step.status === "ok" && !hasUsefulObservation(step)) ? "" : ` - observado: ${step.observed}`;
+      lines.push(`${indent}${step.index}. [${STEP_STATUS_LABEL[step.status]}] (${describeStepKind(step)}) ${step.description}`, `${indent}   Razón del agente: ${step.reason}${observed}`);
+      const verification = verificationView(step);
+      if (verification !== null) {
+        lines.push(`${indent}   ${verification.headline}`);
+        if (verification.interpretation !== undefined) lines.push(`${indent}   Interpretación: ${verification.interpretation}`);
+      }
+      if (hasExecuted(step)) {
+        lines.push(`${indent}   Imagen: ${step.screenshot ?? NO_IMAGE_LABEL.toLowerCase()}`);
+      }
+    }
+  };
+  const pushFailure = (failure: NonNullable<CaseResult["failure"]>, indent: string) =>
+    lines.push(
+      `${indent}Falló en el paso ${failure.stepIndex} (paso ${failure.caseStep} del caso)`,
+      `${indent}Esperado: ${failure.expected}`,
+      `${indent}Observado: ${failure.observed}`,
+      ...(failure.screenshot === undefined ? [] : [`${indent}Captura: ${failure.screenshot} (queda en el servidor mientras la ejecución esté en su memoria)`]),
+    );
   for (const progress of run.progress.cases) {
     const result = resultOf(run, progress.caseId);
     lines.push(`${progress.caseId} - ${progress.title}: ${CASE_STATUS_LABEL[progress.status]}`);
     if ((input.editedCaseIds ?? []).includes(progress.caseId)) {
       lines.push(`  ${EDITED_REPORT_LINE}`);
     }
-    const advance = describeCaseProgress({ status: progress.status, reached: result?.reached ?? progress.reached, totalSteps: result?.totalSteps ?? progress.totalSteps });
-    if (advance !== null) {
-      lines.push(`  ${advance}`);
+    const gherkin = input.gherkin?.[progress.caseId];
+    if (gherkin !== undefined) {
+      lines.push(`  Gherkin (${gherkin.scenarioKeyword}):`, ...gherkin.lines.map((line) => `    ${line.keyword} ${line.text}`));
+    }
+    if (progress.rows === undefined) {
+      const advance = describeCaseProgress({ status: progress.status, reached: result?.reached ?? progress.reached, totalSteps: result?.totalSteps ?? progress.totalSteps });
+      if (advance !== null) {
+        lines.push(`  ${advance}`);
+      }
     }
     if (result?.reason !== undefined) {
       lines.push(`  Motivo: ${result.reason}`);
     }
-    if (result?.failure !== undefined) {
-      lines.push(
-        `  Falló en el paso ${result.failure.stepIndex} (paso ${result.failure.caseStep} del caso)`,
-        `  Esperado: ${result.failure.expected}`,
-        `  Observado: ${result.failure.observed}`,
-        ...(result.failure.screenshot === undefined ? [] : [`  Captura: ${result.failure.screenshot} (queda en el servidor mientras la ejecución esté en su memoria)`]),
-      );
-    }
-    const steps = result?.trace ?? progress.steps;
-    for (const step of steps) {
-      if (isGiveUpNote(step)) {
-        lines.push(`    ${step.index}. [${STEP_STATUS_LABEL[step.status]}] (${describeStepKind(step)}) ${GIVE_UP_TITLE}`, `       Razón del agente: ${step.reason}`, `       ${GIVE_UP_NOTE}`);
-        continue;
-      }
-      const observed = step.observed === undefined || (step.status === "ok" && !hasUsefulObservation(step)) ? "" : ` - observado: ${step.observed}`;
-      lines.push(`    ${step.index}. [${STEP_STATUS_LABEL[step.status]}] (${describeStepKind(step)}) ${step.description}`, `       Razón del agente: ${step.reason}${observed}`);
-      const verification = verificationView(step);
-      if (verification !== null) {
-        lines.push(`       ${verification.headline}`);
-        if (verification.interpretation !== undefined) lines.push(`       Interpretación: ${verification.interpretation}`);
-      }
-      if (hasExecuted(step)) {
-        lines.push(`       Imagen: ${step.screenshot ?? NO_IMAGE_LABEL.toLowerCase()}`);
+    if (progress.rows === undefined) {
+      if (result?.failure !== undefined) pushFailure(result.failure, "  ");
+      pushSteps(result?.trace ?? progress.steps, "    ");
+    } else {
+      // A Scenario Outline: one section per row, with its own verdict, steps and failure (G-14).
+      for (const row of progress.rows) {
+        const done = result?.rows?.find((candidate) => candidate.index === row.index) ?? row.result;
+        lines.push(`  ${describeRow(row)}: ${CASE_STATUS_LABEL[row.status]}`);
+        const advance = describeCaseProgress({ status: row.status, reached: done?.reached ?? row.reached, totalSteps: done?.totalSteps ?? row.totalSteps });
+        if (advance !== null) lines.push(`    ${advance}`);
+        if (done?.reason !== undefined) lines.push(`    Motivo: ${done.reason}`);
+        if (done?.failure !== undefined) pushFailure(done.failure, "    ");
+        pushSteps(done !== undefined && done.trace.length > 0 ? done.trace : row.steps, "      ");
       }
     }
     lines.push("");

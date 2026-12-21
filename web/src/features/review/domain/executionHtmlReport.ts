@@ -148,7 +148,7 @@ export const HTML_REPORT_DIALOG_NOTES: readonly string[] = [
 export function evidenceIdsOf(input: Pick<RunExportInput, "run" | "editedCaseIds">): string[] {
   const ids: string[] = [];
   for (const item of reportCases(input.run, input.editedCaseIds ?? [])) {
-    for (const step of item.steps) {
+    for (const step of [...item.steps, ...(item.rows ?? []).flatMap((row) => row.steps)]) {
       if (hasExecuted(step) && step.image !== null && !ids.includes(step.image)) {
         ids.push(step.image);
       }
@@ -219,9 +219,10 @@ export function jpegSizeOfDataUri(uri: string): { readonly width: number; readon
 type ReportCase = ReturnType<typeof reportCases>[number];
 type ReportStep = ReportCase["steps"][number];
 
-function stepHtml(item: ReportCase, caseNumber: number, step: ReportStep, images: InlinedImages): string {
-  const stepId = `caso-${caseNumber}-paso-${step.index}`;
-  const figureId = `img-${caseNumber}-${step.index}`;
+/** `scope` makes the anchors of a step unique: the case (`3`), or one row of an outline (`3-ej-2`). */
+function stepHtml(scope: string, step: ReportStep, images: InlinedImages): string {
+  const stepId = `caso-${scope}-paso-${step.index}`;
+  const figureId = `img-${scope}-${step.index}`;
   const giveUp = isGiveUpNote(step);
   const executed = hasExecuted(step);
   const head = `<div class="step-head"><span class="num">${step.index}.</span><span class="chip">${e(describeStepKind(step))}</span><span class="${chipClassOf(step.status)}"><span class="sr">Resultado: </span>${e(STEP_STATUS_LABEL[step.status])}</span></div>`;
@@ -265,23 +266,54 @@ function stepHtml(item: ReportCase, caseNumber: number, step: ReportStep, images
   return `<li class="step s-${step.status}" id="${stepId}">${parts.join("")}</li>`;
 }
 
+type ReportFailure = NonNullable<ReportCase["failure"]>;
+
+function failureHtml(failure: ReportFailure, scope: string): string {
+  return `<div class="failure" role="note"><h4>Falló en el paso ${failure.stepIndex} (paso ${failure.caseStep} del caso)</h4><p>${e(failure.description)}</p><div class="diff"><div><h5>Esperado</h5><p>${e(failure.expected)}</p></div><div><h5>Observado</h5><p>${e(failure.observed)}</p></div></div><p><a href="#caso-${scope}-paso-${failure.stepIndex}">Ver el paso y su imagen</a></p></div>`;
+}
+
+/** The lines of the Gherkin of a case, with their keywords (G-14): text only, parameters as `<nombre>`, never a table value. */
+function gherkinHtml(gherkin: NonNullable<ReportCase["gherkin"]>): string {
+  return `<div class="gherkin" role="group" aria-label="Gherkin del caso"><p class="gk-head"><span class="gk">${e(gherkin.scenarioKeyword)}:</span></p>${gherkin.lines.map((line) => `<p class="gk-line"><span class="gk">${e(line.keyword)}</span> ${e(line.text)}</p>`).join("")}</div>`;
+}
+
+function stepsHtml(steps: readonly ReportStep[], scope: string, label: string, images: InlinedImages): string {
+  return steps.length === 0
+    ? `<p class="hint">Este caso no llegó a ejecutar ningún paso.</p>`
+    : `<ol class="steps" aria-label="${e(label)}">${steps.map((step) => stepHtml(scope, step, images)).join("")}</ol>`;
+}
+
+/** One row of a Scenario Outline: «Ejemplo 2 de 3», its verdict, why it did not run or failed, and its steps (G-14). */
+function rowHtml(item: ReportCase, caseNumber: number, row: NonNullable<ReportCase["rows"]>[number], images: InlinedImages): string {
+  const scope = `${caseNumber}-ej-${row.index}`;
+  const progress = describeCaseProgress({ status: row.verdict, reached: row.reachedSteps, totalSteps: row.totalSteps });
+  const parts = [
+    `<div class="row-head"><h4>${e(row.label)}</h4><span class="${chipClassOf(row.verdict)}"><span class="sr">Veredicto: </span>${e(row.verdictLabel)}</span></div>`,
+    ...(progress === null ? [] : [`<p class="hint">${e(progress)}</p>`]),
+    ...(row.reason === undefined ? [] : [`<div class="stopped" role="note"><p><span class="lbl">${row.verdict === "blocked" ? "Por qué no se ejecutó" : "Motivo (detalle técnico)"}:</span> ${e(row.reason)}</p></div>`]),
+    ...(row.failure === undefined ? [] : [failureHtml(row.failure, scope)]),
+    stepsHtml(row.steps, scope, `Pasos del caso ${item.caseId}, ${row.label.toLowerCase()}`, images),
+  ];
+  return `<section class="example" id="caso-${scope}" aria-label="${e(row.label)} del caso ${e(item.caseId)}">${parts.join("")}</section>`;
+}
+
 function caseHtml(item: ReportCase, caseNumber: number, images: InlinedImages): string {
   const parts: string[] = [];
   parts.push(
     `<div class="case-head"><h3>${e(item.caseId)} · ${e(item.title)}</h3><span class="${chipClassOf(item.verdict)}"><span class="sr">Veredicto: </span>${e(item.verdictLabel)}</span></div>`,
   );
-  const progress = describeCaseProgress({ status: item.verdict, reached: item.reachedSteps, totalSteps: item.totalSteps });
+  const progress = item.rows === undefined ? describeCaseProgress({ status: item.verdict, reached: item.reachedSteps, totalSteps: item.totalSteps }) : null;
   if (progress !== null) {
     parts.push(`<p class="hint">${e(progress)}</p>`);
   }
   if (item.edited) {
     parts.push(`<p class="hint">${e(EDITED_REPORT_LINE)}</p>`);
   }
+  if (item.gherkin !== undefined) {
+    parts.push(gherkinHtml(item.gherkin));
+  }
   if (item.verdict === "failed" && item.failure !== undefined) {
-    const failure = item.failure;
-    parts.push(
-      `<div class="failure" role="note"><h4>Falló en el paso ${failure.stepIndex} (paso ${failure.caseStep} del caso)</h4><p>${e(failure.description)}</p><div class="diff"><div><h5>Esperado</h5><p>${e(failure.expected)}</p></div><div><h5>Observado</h5><p>${e(failure.observed)}</p></div></div><p><a href="#caso-${caseNumber}-paso-${failure.stepIndex}">Ver el paso y su imagen</a></p></div>`,
-    );
+    parts.push(failureHtml(item.failure, String(caseNumber)));
   }
   if (item.reason !== undefined && item.verdict !== "failed") {
     const drift = isDriftReason(item.reason);
@@ -291,11 +323,11 @@ function caseHtml(item: ReportCase, caseNumber: number, images: InlinedImages): 
   } else if (item.reason !== undefined) {
     parts.push(`<p class="hint"><span class="lbl">Motivo (detalle técnico):</span> ${e(item.reason)}</p>`);
   }
-  parts.push(
-    item.steps.length === 0
-      ? `<p class="hint">Este caso no llegó a ejecutar ningún paso.</p>`
-      : `<ol class="steps" aria-label="Pasos del caso ${e(item.caseId)}">${item.steps.map((step) => stepHtml(item, caseNumber, step, images)).join("")}</ol>`,
-  );
+  if (item.rows === undefined) {
+    parts.push(stepsHtml(item.steps, String(caseNumber), `Pasos del caso ${item.caseId}`, images));
+  } else {
+    parts.push(...item.rows.map((row) => rowHtml(item, caseNumber, row, images)));
+  }
   return `<section class="case" id="caso-${caseNumber}" aria-label="Caso ${e(item.caseId)}">${parts.join("")}</section>`;
 }
 
@@ -327,7 +359,7 @@ export function buildRunReportHtml(input: ExecutionHtmlInput, images: InlinedIma
   const title = cleanReportField(input.title) || DEFAULT_HTML_REPORT_TITLE;
   const reference = cleanReportField(input.reference);
   const responsible = cleanReportField(input.responsible);
-  const cases = reportCases(run, input.editedCaseIds ?? []);
+  const cases = reportCases(run, input.editedCaseIds ?? [], input.gherkin);
 
   const meta = [
     ...(reference === "" ? [] : [["Referencia", reference] as const]),
@@ -337,7 +369,7 @@ export function buildRunReportHtml(input: ExecutionHtmlInput, images: InlinedIma
 
   const index = cases
     .map((item, position) => {
-      const progress = describeCaseProgress({ status: item.verdict, reached: item.reachedSteps, totalSteps: item.totalSteps });
+      const progress = item.rows === undefined ? describeCaseProgress({ status: item.verdict, reached: item.reachedSteps, totalSteps: item.totalSteps }) : null;
       return `<li><span class="what"><a href="#caso-${position + 1}">${e(item.caseId)} · ${e(item.title)}</a></span><span class="${chipClassOf(item.verdict)}"><span class="sr">Veredicto: </span>${e(item.verdictLabel)}</span>${progress === null ? "" : `<span class="hint">${e(progress)}</span>`}</li>`;
     })
     .join("");

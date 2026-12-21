@@ -1,4 +1,4 @@
-import type { CoverageItem, SourceRef, TestCase } from "../contract/index.js";
+import type { CoverageItem, GherkinCheckCode, SourceRef, TestCase } from "../contract/index.js";
 import type { TechniqueSignal } from "../knowledge/router.js";
 
 /**
@@ -32,7 +32,7 @@ export type CaseCheckCode =
   | "source_refs_outside_item";
 
 export interface FailedCheck {
-  readonly code: ItemCheckCode | CaseCheckCode;
+  readonly code: ItemCheckCode | CaseCheckCode | GherkinCheckCode;
   /** Plain English: it is shown to the model in the targeted repair and listed in `meta.coverage.failedChecks`. */
   readonly message: string;
   /** The items, criteria or cases the check is about. */

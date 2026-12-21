@@ -6,6 +6,7 @@ import {
   DEFAULT_TOKEN_BUDGET,
   MAX_ACTIONS_PER_CASE,
   MAX_CASES_PER_RUN,
+  MAX_EXECUTIONS_PER_RUN,
   RUN_TIMEOUT_MS,
   RunInputError,
   STEP_TIMEOUT_MS,
@@ -53,6 +54,8 @@ export interface RunsConfig {
   readonly defaultHeaded: true;
   readonly limits: {
     readonly maxCases: number;
+    /** Runs of a case in one run, counting each row of an outline as one (G-14). */
+    readonly maxExecutions: number;
     /** Decisions the agent may take per case (X-44). */
     readonly maxActionsPerCase: number;
     readonly stepTimeoutMs: number;
@@ -151,6 +154,7 @@ export class RunsService {
       defaultHeaded: true,
       limits: {
         maxCases: MAX_CASES_PER_RUN,
+        maxExecutions: MAX_EXECUTIONS_PER_RUN,
         maxActionsPerCase: MAX_ACTIONS_PER_CASE,
         stepTimeoutMs: STEP_TIMEOUT_MS,
         runTimeoutMs: RUN_TIMEOUT_MS,
@@ -247,7 +251,9 @@ export class RunsService {
   }
 
   private async execute(state: RunState, input: CreateRunInput, baseUrl: string): Promise<void> {
-    const scrubber = createScrubber(Object.values(input.testData));
+    // The values of the Examples tables are the person's test data too: every row is scrubbed like a test data value.
+    const cells = input.cases.flatMap((testCase) => testCase.gherkin?.examples?.rows.flat() ?? []).filter((cell) => cell !== "");
+    const scrubber = createScrubber([...Object.values(input.testData), ...cells]);
     // In open mode the main frame is pinned to the site the person typed (X-26, revised).
     const guard = createUrlGuard(this.options.allowed, this.options.resolver, { pinnedUrl: baseUrl });
     const signal = state.controller.signal;

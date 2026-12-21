@@ -211,13 +211,15 @@ export function requestToDraft(request: ReviewRequest): RequestDraft {
 }
 
 export type ImportRequestResult =
-  | { readonly ok: true; readonly draft: RequestDraft }
+  | { readonly ok: true; readonly draft: RequestDraft; /** The "Escribir los casos en Gherkin" box the file asks for, when it says so. */ readonly gherkin?: boolean }
   | { readonly ok: false; readonly message: string };
 
 /**
  * Parses a request file in the CLI format (W-05). The file is untrusted: it must
  * be valid JSON that satisfies the request schema, and it must declare synthetic
- * data because authorized data is not offered in the interface.
+ * data because authorized data is not offered in the interface. A `gherkin` boolean
+ * (G-01) is read apart: the contract allows it only in a cases request, and the form
+ * keeps it as the box of the session.
  */
 export function importRequestJson(rawText: string): ImportRequestResult {
   let parsed: unknown;
@@ -225,6 +227,15 @@ export function importRequestJson(rawText: string): ImportRequestResult {
     parsed = JSON.parse(rawText);
   } catch {
     return { ok: false, message: "El archivo no es un JSON válido." };
+  }
+  let gherkin: boolean | undefined;
+  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) && "gherkin" in parsed) {
+    const { gherkin: flag, ...rest } = parsed as Record<string, unknown>;
+    if (typeof flag !== "boolean") {
+      return { ok: false, message: "El archivo no tiene el formato de solicitud esperado." };
+    }
+    gherkin = flag;
+    parsed = rest;
   }
   const result = ReviewRequestSchema.safeParse(parsed);
   if (!result.success) {
@@ -236,5 +247,5 @@ export function importRequestJson(rawText: string): ImportRequestResult {
       message: "Solo se admiten datos sintéticos. El archivo declara otra clasificación.",
     };
   }
-  return { ok: true, draft: requestToDraft(result.data) };
+  return { ok: true, draft: requestToDraft(result.data), ...(gherkin === undefined ? {} : { gherkin }) };
 }

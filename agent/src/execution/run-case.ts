@@ -69,6 +69,11 @@ export interface RunContext {
   /** Pages the optional exploration read: address and title only, already masked. */
   siteMap: readonly { url: string; title: string }[];
   redactor: Redactor;
+  /**
+   * What a model reads as the expected result, when it is not the case's own: an outline row runs with the values in its
+   * expected result (the runner looks for the quoted ones itself), and the model reads the placeholders (G-14, X-27).
+   */
+  modelExpected?: string | null;
   stepTimeoutMs: number;
   /** Why the run stopped early (cancelled, out of time), or undefined while it goes on. */
   interruption(): string | undefined;
@@ -158,7 +163,7 @@ export async function runCase(ctx: RunContext, testCase: TestCase, position: num
   const proposed = new Set<string>();
   const normalizedCase = caseText(testCase);
   const normalizedExpected = expectedText(testCase);
-  const maskedCase = redactor.maskCase(testCase);
+  const maskedCase = redactor.maskCase(ctx.modelExpected === undefined ? testCase : { ...testCase, expectedResult: ctx.modelExpected });
   let consecutiveFailures = 0;
   // Refused `cannot_continue` answers in a row (X-69). Any other decision starts the count again.
   let giveUps = 0;

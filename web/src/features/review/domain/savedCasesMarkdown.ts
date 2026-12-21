@@ -1,6 +1,7 @@
 import { TestCaseSchema, type TestCase } from "@contract";
 import { DECISION_LABEL, PRIORITY_LABEL, RISK_LABEL, TECHNIQUE_LABEL, TEST_TYPE_LABEL } from "./labels";
 import { EXECUTION_TEST_DATA_HEADING } from "./executionTestData";
+import { parseScenarioLines } from "./gherkinCases";
 
 /**
  * Reads the Markdown the tool itself exports (`buildMarkdownExport`, "Casos de prueba" section) back into test cases
@@ -21,6 +22,8 @@ const MAX_LIST_ITEMS = 100;
 const MAX_LINE_LENGTH = 20_000;
 const MAX_FIELD_LENGTH = 2000;
 const MAX_SOURCE_REFS = 20;
+/** A fenced Gherkin block longer than this is not ours: the block is unreadable. */
+const MAX_GHERKIN_LINES = 200;
 
 const NEUTRAL_RATIONALE = "Caso leído de un archivo Markdown exportado por el Agente QA.";
 const NO_EXPECTED_RESULT_NOTE = "El archivo no indica el resultado esperado de este caso.";
@@ -108,6 +111,8 @@ interface RawBlock {
   dependsOn: string;
   expected: string | null;
   lists: Record<ListKey, string[]>;
+  /** The lines of the fenced `gherkin` block, as written. Empty when the case has none. */
+  gherkinLines: string[];
   /** A limit was hit while reading the block. */
   broken: boolean;
 }
@@ -126,6 +131,7 @@ const newBlock = (id: string, title: string): RawBlock => ({
   dependsOn: "",
   expected: null,
   lists: { preconditions: [], testData: [], steps: [], missingInformation: [], assumptions: [] },
+  gherkinLines: [],
   broken: false,
 });
 
@@ -258,6 +264,7 @@ function toTestCase(block: RawBlock): TestCase | null {
   // An unreadable or unknown value is ignored, never a reason to lose the case: the contract fields are optional.
   const coverageItemId = /^CI-\d{3,}$/.test(unescapeMarkdown(block.coverageItem)) ? unescapeMarkdown(block.coverageItem) : null;
   const riskLevel = reverseLookup(RISK_LABEL, block.risk);
+  const gherkin = block.gherkinLines.length === 0 ? null : parseScenarioLines(block.gherkinLines);
   const candidate = {
     id: block.id,
     title: block.title,
@@ -276,6 +283,7 @@ function toTestCase(block: RawBlock): TestCase | null {
     ...(dependsOn.length > 0 ? { provisional: true, dependsOn } : {}),
     ...(coverageItemId === null ? {} : { coverageItemId }),
     ...(riskLevel === null ? {} : { riskLevel }),
+    ...(gherkin === null ? {} : { gherkin }),
   };
   const parsed = TestCaseSchema.safeParse(candidate);
   return parsed.success ? parsed.data : null;
@@ -301,6 +309,8 @@ export function parseMarkdownCases(text: string): MarkdownParse {
   let list: ListKey | null = null;
   /** Past the cap: the block is only counted, its lines are skipped. */
   let skipping = false;
+  /** The closing line of the Gherkin fence we are inside, or `null` outside one. */
+  let fence: string | null = null;
   /** Inside the "Datos de prueba de la ejecución" section: its `- name: value` lines are read until the next heading. */
   let inData = false;
   const testData: { name: string; value: string }[] = [];
@@ -379,6 +389,22 @@ export function parseMarkdownCases(text: string): MarkdownParse {
     }
     if (line.length > MAX_LINE_LENGTH) {
       current.broken = true;
+      continue;
+    }
+    // The fenced Gherkin block of the case (G-10): its lines are read apart, whatever they look like.
+    if (fence !== null) {
+      if (line.trim() === fence) {
+        fence = null;
+      } else if (current.gherkinLines.length < MAX_GHERKIN_LINES) {
+        current.gherkinLines.push(line);
+      } else {
+        current.broken = true;
+      }
+      continue;
+    }
+    if (/^\s*(`{3,4})gherkin\s*$/.test(line)) {
+      fence = /`{3,4}/.exec(line)![0];
+      list = null;
       continue;
     }
     if (line.startsWith("- ")) {

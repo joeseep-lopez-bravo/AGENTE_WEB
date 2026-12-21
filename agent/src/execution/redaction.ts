@@ -188,14 +188,21 @@ export function createRedactor(testData: Readonly<Record<string, string>>): Reda
   const redactObservation = (text: string): string =>
     typedSecrets.length === 0 ? text : text.split("\n").map(redactObservationLine).join("\n");
 
-  const maskCase = (testCase: TestCase): TestCase => ({
-    ...testCase,
-    title: mask(testCase.title),
-    preconditions: testCase.preconditions.map(mask),
-    testData: testCase.testData.map(mask),
-    steps: testCase.steps.map(mask),
-    expectedResult: testCase.expectedResult === null ? null : mask(testCase.expectedResult),
-  });
+  /**
+   * `mask` over the human text of a case, for the model. The Gherkin lists are left out: the usual fields are derived
+   * from them, and the Examples table holds the person's values, which never go to a model (G-14, X-27).
+   */
+  const maskCase = (testCase: TestCase): TestCase => {
+    const { gherkin: _gherkin, ...rest } = testCase;
+    return {
+      ...rest,
+      title: mask(testCase.title),
+      preconditions: testCase.preconditions.map(mask),
+      testData: testCase.testData.map(mask),
+      steps: testCase.steps.map(mask),
+      expectedResult: testCase.expectedResult === null ? null : mask(testCase.expectedResult),
+    };
+  };
 
   return { redact, redactDeep, redactObservation, mask, maskCase };
 }

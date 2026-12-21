@@ -11,6 +11,7 @@ import { runWithRepair, type Parsed } from "../chain/runner.js";
 import { renderKnowledge } from "../knowledge/router.js";
 import { dropNulls, extractJson, parseModelOutput } from "../review/output.js";
 import { targetedRepairCall, type StageEnv, type StageResult } from "./context.js";
+import { applyGherkin, gherkinChecks, gherkinCorpus, prepareGherkinCase, type GherkinContext, type GherkinIssue } from "./gherkin.js";
 import { normalizeCases } from "./normalize.js";
 import { buildDesignMessages, buildTargetedRepair } from "./prompts.js";
 import { remainingChecks, repairableChecks, validateCases, type FailedCheck } from "./validators.js";
@@ -23,10 +24,12 @@ type RawCase = Record<string, unknown>;
 interface Stage2Draft {
   /** The parsed response of the call, with the cases as the model numbered them. */
   readonly response: CompletedResponse;
-  /** The raw reply objects of the cases, so a repair can merge into them. */
+  /** The raw reply objects of the cases, exactly as the model wrote them, so a repair can merge into them. */
   readonly rawCases: RawCase[];
   readonly assessment: unknown;
   readonly modelAssumptions: unknown[];
+  /** Gherkin mode only: what is wrong with the lists of the first case of each item. */
+  readonly gherkinIssues: GherkinIssue[];
 }
 
 const sameRef = (a: { kind: string; id?: string | undefined }, b: { kind: string; id?: string | undefined }) => a.kind === b.kind && (a.id ?? "") === (b.id ?? "");
@@ -45,6 +48,25 @@ function pendingGaps(request: ReviewRequest, cases: readonly RawCase[], gaps: re
     .map((criterion) => ({ sourceRef: { kind: "acceptance_criterion" as const, id: criterion.id }, reason: "Pending: the test cases are still being checked." }));
 }
 
+/**
+ * Gherkin mode: every case is cleaned and its usual fields derived from its lists before the general rules read it.
+ * The issues are those of the first case of each item: the others are dropped by `normalizeCases` and must not fail a check.
+ */
+function prepareCases(rawCases: readonly RawCase[], context: GherkinContext): { cases: RawCase[]; issues: GherkinIssue[] } {
+  const seen = new Set<string>();
+  const issues: GherkinIssue[] = [];
+  const cases = rawCases.map((raw, position) => {
+    const id = typeof raw["coverageItemId"] === "string" ? raw["coverageItemId"] : undefined;
+    const prepared = prepareGherkinCase(raw, id ?? `case ${position + 1}`, context);
+    if (id !== undefined && !seen.has(id)) {
+      seen.add(id);
+      issues.push(...prepared.issues);
+    }
+    return applyGherkin(raw, prepared);
+  });
+  return { cases, issues };
+}
+
 /** Runs the general review rules of the `cases` mode over the cases the model wrote, with the analysis gaps and assumptions. */
 function parseDesign(
   request: ReviewRequest,
@@ -59,17 +81,18 @@ function parseDesign(
     ...stage1.assumptions,
     ...modelAssumptions.filter((item) => typeof item === "object" && item !== null && !known.has((item as { id?: string }).id ?? "")),
   ];
+  const prepared = request.gherkin === true ? prepareCases(rawCases, { corpus: gherkinCorpus(request), language: request.language }) : { cases: [...rawCases], issues: [] };
   const candidate = {
     assessment,
     findings: [],
     questions: [],
     assumptions,
-    testCases: rawCases,
+    testCases: prepared.cases,
     coverageGaps: [...stage1.gaps, ...pendingGaps(request, rawCases, stage1.gaps)],
   };
   const parsed = parseModelOutput(JSON.stringify(candidate), request, meta);
   if (!parsed.ok) return parsed;
-  return { ok: true, value: { response: parsed.response, rawCases: [...rawCases], assessment, modelAssumptions: [...modelAssumptions] } };
+  return { ok: true, value: { response: parsed.response, rawCases: [...rawCases], assessment, modelAssumptions: [...modelAssumptions], gherkinIssues: prepared.issues } };
 }
 
 function parseStage2(content: string, request: ReviewRequest, stage1: Stage1Result, meta: ResponseMeta): Parsed<Stage2Draft> {
@@ -125,11 +148,13 @@ function parseDesignRepair(content: string): Parsed<RawCase[]> {
 export async function runStage2(env: StageEnv, stage1: Stage1Result): Promise<StageResult<Stage2Result>> {
   const { request, deps, model, tally } = env;
   const items: readonly CoverageItem[] = stage1.items;
+  const isGherkin = request.gherkin === true;
   const conversation = buildDesignMessages(
     request,
     { items, gaps: stage1.gaps, assumptions: stage1.assumptions as Assumption[] },
     renderKnowledge(env.route.modules),
     deps.runTag,
+    { gherkin: isGherkin },
   );
 
   let accepted = "";
@@ -150,8 +175,13 @@ export async function runStage2(env: StageEnv, stage1: Stage1Result): Promise<St
 
   let draft = run.value;
   const tidy = (current: Stage2Draft) => normalizeCases(current.response.testCases, items);
+  /** The general checks plus, in Gherkin mode, those of the lists of the cases that survived the tidying. */
+  const check = (current: Stage2Draft, tidied: readonly TestCase[]): FailedCheck[] => {
+    const surviving = new Set(tidied.map((testCase) => testCase.coverageItemId));
+    return [...validateCases(tidied, items), ...gherkinChecks(current.gherkinIssues.filter((issue) => surviving.has(issue.item)))];
+  };
   let cases = tidy(draft);
-  let checks = validateCases(cases, items);
+  let checks = check(draft, cases);
   const repairProblems: string[] = [];
 
   const toRepair = repairableChecks(checks);
@@ -159,7 +189,7 @@ export async function runStage2(env: StageEnv, stage1: Stage1Result): Promise<St
     const outcome = await targetedRepairCall({
       env,
       conversation: [...conversation, { role: "assistant", content: accepted }],
-      repair: buildTargetedRepair("design", toRepair),
+      repair: buildTargetedRepair("design", toRepair, { gherkin: isGherkin }),
       parse: parseDesignRepair,
     });
     if ("cancelled" in outcome) return { ok: false, response: outcome.cancelled };
@@ -171,7 +201,7 @@ export async function runStage2(env: StageEnv, stage1: Stage1Result): Promise<St
       if (merged.ok) {
         draft = merged.value;
         cases = tidy(draft);
-        checks = validateCases(cases, items);
+        checks = check(draft, cases);
       } else {
         repairProblems.push(`the repaired cases were rejected: ${merged.errors.slice(0, 3).join(" | ")}`);
       }

@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import type { CaseResult, ExecutionStep, TraceEntry } from "@contract";
-import { createModelChoice, createRunController, createSessionController, createTestDataStore, type RunSnapshot } from "../index";
+import { createExamplesStore, createGherkinChoice, createModelChoice, createRunController, createSessionController, createTestDataStore, type RunSnapshot } from "../index";
 import { AnnounceContext, SessionApiContext, type SessionApi } from "./context";
 import { ExecutionTab } from "./ExecutionTab";
 import { createFakeClock } from "../../../test/fakeClock";
@@ -56,6 +56,8 @@ async function renderRun(snapshot: RunSnapshot) {
     controller: createSessionController({ service: { review: async () => ({}), improve: async () => ({}), verify: async () => ({}) }, clock }),
     clock,
     modelChoice: createModelChoice(),
+    gherkin: createGherkinChoice(),
+    exampleTables: createExamplesStore(),
     scenarioStore: null,
     simulated: false,
     runs: { controller, service },

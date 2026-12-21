@@ -391,6 +391,7 @@ export type TestCasePatch = Partial<
     | "steps"
     | "expectedResult"
     | "missingInformation"
+    | "gherkin"
   >
 >;
 

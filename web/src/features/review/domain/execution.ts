@@ -3,7 +3,9 @@ import {
   DEFAULT_TOKEN_BUDGET,
   MAX_ACTIONS_PER_CASE,
   MAX_CASES_PER_RUN,
+  MAX_EXECUTIONS_PER_RUN,
   RUN_TIMEOUT_MS,
+  RowResultSchema,
   RunResultSchema,
   STEP_TIMEOUT_MS,
   type DataAuthorization,
@@ -56,6 +58,17 @@ const StepProgressSchema = z.strictObject({
   interpretation: z.string().max(600).optional(),
 });
 
+/** One run of a Scenario Outline, for one row of its table (G-14): its own steps, live, and its own result. */
+const RowProgressSchema = z.strictObject({
+  index: position,
+  total: position,
+  status: z.enum(["pending", "running", "passed", "failed", "blocked"]),
+  reached: count,
+  totalSteps: count,
+  steps: z.array(StepProgressSchema).max(300),
+  result: RowResultSchema.optional(),
+});
+
 const CaseProgressSchema = z.strictObject({
   caseId: z.string().min(1).max(100),
   title: z.string().max(1000),
@@ -65,6 +78,8 @@ const CaseProgressSchema = z.strictObject({
   totalSteps: count,
   /** Appended as the agent decides them: a case has no list of steps before it runs. */
   steps: z.array(StepProgressSchema).max(300),
+  /** Only a Scenario Outline: one entry per row of its table, listed from the start and updated as each row runs (G-14). */
+  rows: z.array(RowProgressSchema).max(10).optional(),
   result: CaseResultSchema.optional(),
 });
 
@@ -96,6 +111,8 @@ export const RunConfigSchema = z.strictObject({
   defaultHeaded: z.boolean(),
   limits: z.strictObject({
     maxCases: z.number().int().min(1).max(1000),
+    /** Runs of a case in one run, counting each row of an outline as one (G-14). An older server does not send it. */
+    maxExecutions: z.number().int().min(1).max(1000).optional(),
     /** Decisions the agent may take per case (X-44). */
     maxActionsPerCase: count,
     stepTimeoutMs: count,
@@ -113,6 +130,7 @@ export const StartRunAcceptedSchema = z.strictObject({
 });
 
 export type StepProgress = z.infer<typeof StepProgressSchema>;
+export type RowProgress = z.infer<typeof RowProgressSchema>;
 export type CaseProgress = z.infer<typeof CaseProgressSchema>;
 export type RunProgress = z.infer<typeof RunProgressSchema>;
 export type RunSnapshot = z.infer<typeof RunSnapshotSchema>;
@@ -152,6 +170,7 @@ export type GetRunOutcome =
 /** The default limits, used until the server's own arrive and when they cannot be loaded. */
 export const DEFAULT_RUN_LIMITS: RunConfig["limits"] = {
   maxCases: MAX_CASES_PER_RUN,
+  maxExecutions: MAX_EXECUTIONS_PER_RUN,
   maxActionsPerCase: MAX_ACTIONS_PER_CASE,
   stepTimeoutMs: STEP_TIMEOUT_MS,
   runTimeoutMs: RUN_TIMEOUT_MS,
@@ -172,6 +191,8 @@ export interface TestDataRow {
 export interface RunFormValues {
   readonly url: string;
   readonly selectedCaseIds: readonly string[];
+  /** Runs of the selected cases counting each row of an outline as one. Absent: one per case. */
+  readonly selectedExecutions?: number;
   readonly rows: readonly TestDataRow[];
   readonly headed: boolean;
 }
@@ -239,6 +260,13 @@ export function testDataRowProblems(name: string, value: string): { readonly nam
 
 export const casesLimitMessage = (selected: number, max: number): string =>
   `Se pueden ejecutar como máximo ${max} casos por vez. Hay ${selected} seleccionados: quite ${selected - max}.`;
+
+/** More runs than the server allows once every row of an outline counts as one (G-14). */
+export const executionsLimitMessage = (executions: number, max: number): string =>
+  `Se pueden ejecutar como máximo ${max} ejecuciones por vez, y cada fila de una tabla de ejemplos cuenta como una. Hay ${executions}: quite casos o filas.`;
+
+/** «Ejemplo 2 de 3»: the label of one row of an outline in every view of a run (G-14). */
+export const describeRow = (row: { readonly index: number; readonly total: number }): string => `Ejemplo ${row.index} de ${row.total}`;
 
 export const hostNotAllowedMessage = (allowedHosts: readonly string[]): string =>
   `Ese sitio no está en la lista de permitidos. Sitios permitidos: ${allowedHosts.join(", ")}.`;
@@ -342,8 +370,16 @@ export function validateRunForm(
 
   const urlError = checkUrl(values.url, hostRule);
   const selected = values.selectedCaseIds.length;
+  const executions = values.selectedExecutions ?? selected;
+  const maxExecutions = limits.maxExecutions ?? MAX_EXECUTIONS_PER_RUN;
   const casesError =
-    selected === 0 ? RUN_FORM_MESSAGE.noCases : selected > limits.maxCases ? casesLimitMessage(selected, limits.maxCases) : null;
+    selected === 0
+      ? RUN_FORM_MESSAGE.noCases
+      : selected > limits.maxCases
+        ? casesLimitMessage(selected, limits.maxCases)
+        : executions > maxExecutions
+          ? executionsLimitMessage(executions, maxExecutions)
+          : null;
   const rowsTooMany = rows.length > limits.maxTestData;
 
   if (urlError !== null || casesError !== null || Object.keys(rowErrors).length > 0 || rowsTooMany) {

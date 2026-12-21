@@ -1,10 +1,13 @@
 import {
   DEFAULT_TOKEN_BUDGET,
   MAX_CASES_PER_RUN,
+  MAX_EXECUTIONS_PER_RUN,
   PlaceholderNameSchema,
   RUN_REVIEW_NOTICE,
   RUN_TIMEOUT_MS,
   STEP_TIMEOUT_MS,
+  executionsOf,
+  exampleRows,
   resolveStepUrl,
   type CaseResult,
   type DataAuthorization,
@@ -19,6 +22,7 @@ import { exploreSite, type ExplorationResult } from "./explore.js";
 import { guarded } from "./guard.js";
 import { createRedactor } from "./redaction.js";
 import { runCase, type RunContext } from "./run-case.js";
+import { runOutline } from "./run-rows.js";
 
 const CLOSE_TIMEOUT_MS = 5000;
 
@@ -78,6 +82,15 @@ function validate(options: RunCasesOptions, limits: RunLimits, placeholders: rea
   }
   if (new Set(cases.map((testCase) => testCase.id)).size !== cases.length) {
     throw new RunInputError("Case ids must be unique.");
+  }
+  const executions = cases.reduce((sum, testCase) => sum + executionsOf(testCase), 0);
+  if (executions > MAX_EXECUTIONS_PER_RUN) {
+    throw new RunInputError(`A run accepts at most ${MAX_EXECUTIONS_PER_RUN} executions, counting each row of an outline as one (received ${executions}).`);
+  }
+  for (const testCase of cases) {
+    for (const name of testCase.gherkin?.examples?.columns ?? []) {
+      if (!PlaceholderNameSchema.safeParse(name).success) throw new RunInputError(`"${name}" is not a valid column name.`);
+    }
   }
   if (!resolveStepUrl("/", options.baseUrl).ok) throw new RunInputError("The base URL is not a valid http(s) URL.");
   if (options.tokenBudget !== undefined && (!Number.isInteger(options.tokenBudget) || options.tokenBudget < 1)) {
@@ -204,7 +217,7 @@ export async function runCases(options: RunCasesOptions): Promise<RunResult> {
         cases.push(result);
         continue;
       }
-      cases.push(await runCase(context, testCase, position, options.cases.length));
+      cases.push(exampleRows(testCase.gherkin).length > 0 ? await runOutline(context, testCase, position, options.cases.length) : await runCase(context, testCase, position, options.cases.length));
     }
 
     const status = external?.aborted === true ? "cancelled" : timedOut ? "timed_out" : "completed";

@@ -52,6 +52,14 @@ export function reviewRequestWithModel(request: ReviewRequest, model: string | u
   return model === undefined ? request : { ...request, model };
 }
 
+/**
+ * The Gherkin box (G-01): only the cases request carries it, and only when it is on, so with it off the request is exactly
+ * the one that was sent before the option existed. A review or an analysis never carries it.
+ */
+export function reviewRequestWithGherkin(request: ReviewRequest, gherkin: boolean): ReviewRequest {
+  return gherkin && request.mode === "cases" ? { ...request, gherkin: true } : request;
+}
+
 export function improveRequestWithModel(request: ImproveRequest, model: string | undefined): ImproveRequest {
   return model === undefined ? request : { ...request, original: reviewRequestWithModel(request.original, model) };
 }

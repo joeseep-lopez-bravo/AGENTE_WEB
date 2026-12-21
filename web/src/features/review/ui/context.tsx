@@ -3,6 +3,8 @@ import {
   initialRunState,
   type Clock,
   type ExampleStory,
+  type ExamplesStore,
+  type GherkinChoice,
   type ModelChoice,
   type ModelChoiceState,
   type RunController,
@@ -19,6 +21,10 @@ export interface SessionApi {
   readonly clock: Clock;
   /** The model of the session. The controller reads it when a step starts; the UI reads and changes it. */
   readonly modelChoice: ModelChoice;
+  /** The "Escribir los casos en Gherkin" box of the session (G-01). */
+  readonly gherkin: GherkinChoice;
+  /** The Examples tables the person completed: memory only, cleared by "Nueva revisión" and by "Borrar datos" (G-13). */
+  readonly exampleTables: ExamplesStore;
   /** The developer scenario store, or `null` when the selector is not available. */
   readonly scenarioStore: ScenarioStore | null;
   /** True while reviews come from fixtures, so the interface must say they are examples. */
@@ -71,6 +77,18 @@ export function useAnnounce(): (message: string) => void {
 export function useTestData(): { readonly entries: ReturnType<TestDataStore["getState"]>; readonly store: TestDataStore } {
   const { testData } = useSessionApi();
   return { entries: useSyncExternalStore(testData.subscribe, testData.getState), store: testData };
+}
+
+/** The Examples tables the person completed, re-rendering when one changes. */
+export function useExamples(): { readonly typed: ReturnType<ExamplesStore["getState"]>; readonly store: ExamplesStore } {
+  const { exampleTables } = useSessionApi();
+  return { typed: useSyncExternalStore(exampleTables.subscribe, exampleTables.getState), store: exampleTables };
+}
+
+/** The "Escribir los casos en Gherkin" box of the session. */
+export function useGherkinChoice(): { readonly enabled: boolean; readonly set: (enabled: boolean) => void } {
+  const { gherkin } = useSessionApi();
+  return { enabled: useSyncExternalStore(gherkin.subscribe, gherkin.get), set: gherkin.set };
 }
 
 /** The model catalog and the chosen model, re-rendering when either changes. */

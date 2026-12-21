@@ -3,22 +3,25 @@ import { Database } from "lucide-react";
 import type { TestCase } from "@contract";
 import {
   EXECUTION_TEST_DATA_HEADING,
+  GHERKIN_MISSING_DATA_TEXT,
   HINT_NOTE,
   MAX_TEST_DATA_ROWS,
   addSuggestions,
+  columnsWithMissingData,
   coverageOf,
   describeNotAdded,
+  effectiveExamples,
   suggestTestData,
   validateTestDataRows,
   type RowErrors,
   type SuggestedTestData,
 } from "../index";
-import { useAnnounce, useTestData } from "./context";
+import { useAnnounce, useExamples, useTestData } from "./context";
 import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
 
 interface TestDataPanelProps {
-  /** The cases the person sees, edited versions included (X-91). */
-  readonly cases: readonly Pick<TestCase, "id" | "testData">[];
+  /** The cases the person sees, edited versions included (X-91). A case with an Examples table counts its columns as data (G-13). */
+  readonly cases: readonly Pick<TestCase, "id" | "testData" | "gherkin">[];
 }
 
 export const TEST_DATA_REQUEST = "Indique los datos que usarán los casos al ejecutarse: por ejemplo usuario y contraseña.";
@@ -34,10 +37,16 @@ const shortCases = (ids: readonly string[]): string => (ids.length > SHOWN_CASES
  */
 export function TestDataPanel({ cases }: TestDataPanelProps) {
   const { entries, store } = useTestData();
+  const { typed } = useExamples();
   const { rows, setRows, clear } = useTestDataRows(store);
   const announce = useAnnounce();
   const headingId = useId();
   const [limitMessage, setLimitMessage] = useState("");
+  // The cases that are a Scenario Outline: their columns are the data names they need, and each row is a run.
+  const outlines = cases.flatMap((testCase) => {
+    const table = effectiveExamples(testCase, typed, entries);
+    return table === undefined ? [] : [{ id: testCase.id, table, missing: columnsWithMissingData(table) }];
+  });
   // Only the lines matter: a case edit that does not touch them keeps the same result.
   const linesKey = JSON.stringify(cases.map((testCase) => [testCase.id, testCase.testData]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,6 +118,20 @@ export function TestDataPanel({ cases }: TestDataPanelProps) {
               {withoutData} {withoutData === 1 ? "caso no necesita" : "casos no necesitan"} datos de prueba.
             </p>
           )}
+        </div>
+      )}
+
+      {outlines.length === 0 ? null : (
+        <div data-test-id="test-data-outlines">
+          <p className="source-label">Casos con tabla de ejemplos (cada fila se ejecuta por separado):</p>
+          <ul className="plain-list" aria-label="Datos de los esquemas por caso">
+            {outlines.map((item) => (
+              <li key={item.id} className="hint" data-test-id={`test-data-outline-${item.id.toLowerCase()}`}>
+                <strong>{item.id}:</strong> {item.table.rows.length} {item.table.rows.length === 1 ? "ejemplo" : "ejemplos"}; datos: {item.table.columns.join(", ")}
+                {item.missing.length === 0 ? "." : `; ${GHERKIN_MISSING_DATA_TEXT}: ${item.missing.join(", ")} (una fila con una celda vacía no se ejecuta).`}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

@@ -31,6 +31,7 @@ import {
   buildRunReportJson,
   buildRunReportText,
   describeCaseProgress,
+  describeRow,
   describeStepKind,
   describeStepLine,
   formatRunDuration,
@@ -44,11 +45,13 @@ import {
   tracedCasesOf,
   verificationView,
   type CaseProgress,
+  type RowProgress,
   type RunSnapshot,
   type RunSource,
   type StepProgress,
 } from "../index";
 import { useRunState, useSessionApi } from "./context";
+import type { CaseResult } from "@contract";
 import { downloadTextFile } from "./download";
 import { HtmlReportDialog } from "./HtmlReportDialog";
 import { testId } from "./ids";
@@ -132,52 +135,28 @@ function StepItem({
   );
 }
 
-function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId: string | null }) {
+interface DetailProps {
+  readonly base: string;
+  readonly caseId: string;
+  readonly runId: string | null;
+  readonly steps: readonly StepProgress[];
+  readonly failure: CaseResult["failure"];
+  /** The label of the list for a screen reader: the case, or the row of an outline. */
+  readonly listLabel: string;
+  readonly stepKeyPrefix?: string;
+}
+
+/** The steps of a case or of one row of an outline, and why it failed. */
+function RunDetail({ base, caseId, runId, steps, failure, listLabel, stepKeyPrefix = caseId }: DetailProps) {
   const { runs } = useSessionApi();
-  const base = testId("execution-case", item.caseId);
-  const { result } = item;
-  const failure = result?.failure;
   const screenshotUrl =
-    failure?.screenshot === undefined || runId === null || runs === null
-      ? ""
-      : runs.service.evidenceUrl(runId, failure.screenshot);
+    failure?.screenshot === undefined || runId === null || runs === null ? "" : runs.service.evidenceUrl(runId, failure.screenshot);
   return (
-    <motion.li
-      className={`row run-case run-case-${item.status}`}
-      data-test-id={base}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: EXECUTIVE_EASE }}
-    >
-      <div className="row-main">
-        <p className="row-text">
-          <strong>{item.caseId}</strong> · {item.title}
-        </p>
-        <span className={chipClass(item.status)} data-test-id={`${base}-verdict`}>
-          <span className="sr-only">Estado: </span>
-          {CASE_STATUS_LABEL[item.status]}
-        </span>
-      </div>
-      {describeCaseProgress(item) === null ? null : (
-        <p className="hint" data-test-id={`${base}-progress`}>
-          {describeCaseProgress(item)}
-        </p>
-      )}
-      {item.status === "blocked" && isDriftReason(result?.reason) ? (
-        <p className="notice notice-warning" role="note" data-test-id={`${base}-drift`}>
-          {DRIFT_BLOCKED_NOTE}
-        </p>
-      ) : null}
-      {result?.reason === undefined ? null : (
-        <p className="hint" data-test-id={`${base}-reason`}>
-          {item.status === "blocked" && !isDriftReason(result.reason) ? "Por qué se detuvo" : "Motivo (detalle técnico)"}:{" "}
-          {result.reason}
-        </p>
-      )}
-      {item.steps.length === 0 ? null : (
-        <ol className="run-steps" aria-label={`Pasos del caso ${item.caseId}`}>
-          {item.steps.map((step) => (
-            <StepItem key={step.index} caseId={item.caseId} runId={runId} step={step} />
+    <>
+      {steps.length === 0 ? null : (
+        <ol className="run-steps" aria-label={listLabel}>
+          {steps.map((step) => (
+            <StepItem key={step.index} caseId={stepKeyPrefix} runId={runId} step={step} />
           ))}
         </ol>
       )}
@@ -199,11 +178,96 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
               className="run-screenshot"
               src={screenshotUrl}
               loading="lazy"
-              alt={`Captura de pantalla de la aplicación en el momento en que falló el paso ${failure.stepIndex} del caso ${item.caseId}`}
+              alt={`Captura de pantalla de la aplicación en el momento en que falló el paso ${failure.stepIndex} del caso ${caseId}`}
               data-test-id={`${base}-screenshot`}
             />
           )}
         </div>
+      )}
+    </>
+  );
+}
+
+/** One row of a Scenario Outline: «Ejemplo 1 de 3», its verdict, its steps and, if it failed, why (G-14). */
+function RowItem({ caseId, row, runId }: { readonly caseId: string; readonly row: RowProgress; readonly runId: string | null }) {
+  const base = testId("execution-case", caseId, "row", row.index);
+  const label = describeRow(row);
+  return (
+    <li className={`run-row run-row-${row.status}`} data-test-id={base}>
+      <div className="run-row-head">
+        <span data-test-id={`${base}-label`}>{label}</span>
+        <span className={chipClass(row.status)} data-test-id={`${base}-verdict`}>
+          <span className="sr-only">Estado: </span>
+          {CASE_STATUS_LABEL[row.status]}
+        </span>
+      </div>
+      {describeCaseProgress(row) === null ? null : (
+        <p className="hint" data-test-id={`${base}-progress`}>
+          {describeCaseProgress(row)}
+        </p>
+      )}
+      {row.result?.reason === undefined ? null : (
+        <p className="hint" data-test-id={`${base}-reason`}>
+          {row.status === "blocked" ? "Por qué no se ejecutó" : "Motivo (detalle técnico)"}: {row.result.reason}
+        </p>
+      )}
+      <RunDetail
+        base={base}
+        caseId={caseId}
+        runId={runId}
+        steps={row.steps}
+        failure={row.result?.failure}
+        listLabel={`Pasos del caso ${caseId}, ${label.toLowerCase()}`}
+        stepKeyPrefix={`${caseId}-row-${row.index}`}
+      />
+    </li>
+  );
+}
+
+function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId: string | null }) {
+  const base = testId("execution-case", item.caseId);
+  const { result } = item;
+  return (
+    <motion.li
+      className={`row run-case run-case-${item.status}`}
+      data-test-id={base}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: EXECUTIVE_EASE }}
+    >
+      <div className="row-main">
+        <p className="row-text">
+          <strong>{item.caseId}</strong> · {item.title}
+        </p>
+        <span className={chipClass(item.status)} data-test-id={`${base}-verdict`}>
+          <span className="sr-only">Estado: </span>
+          {CASE_STATUS_LABEL[item.status]}
+        </span>
+      </div>
+      {item.rows !== undefined || describeCaseProgress(item) === null ? null : (
+        <p className="hint" data-test-id={`${base}-progress`}>
+          {describeCaseProgress(item)}
+        </p>
+      )}
+      {item.status === "blocked" && isDriftReason(result?.reason) ? (
+        <p className="notice notice-warning" role="note" data-test-id={`${base}-drift`}>
+          {DRIFT_BLOCKED_NOTE}
+        </p>
+      ) : null}
+      {result?.reason === undefined ? null : (
+        <p className="hint" data-test-id={`${base}-reason`}>
+          {item.status === "blocked" && !isDriftReason(result.reason) ? "Por qué se detuvo" : "Motivo (detalle técnico)"}:{" "}
+          {result.reason}
+        </p>
+      )}
+      {item.rows === undefined ? (
+        <RunDetail base={base} caseId={item.caseId} runId={runId} steps={item.steps} failure={result?.failure} listLabel={`Pasos del caso ${item.caseId}`} />
+      ) : (
+        <ol className="run-steps" aria-label={`Ejemplos del caso ${item.caseId}`} data-test-id={`${base}-rows`}>
+          {item.rows.map((row) => (
+            <RowItem key={row.index} caseId={item.caseId} row={row} runId={runId} />
+          ))}
+        </ol>
       )}
     </motion.li>
   );
@@ -320,6 +384,7 @@ export function ExecutionTab() {
       baseUrl: view.baseUrl,
       source: view.source,
       editedCaseIds: view.editedCaseIds,
+      gherkin: view.gherkin,
       exportedAt: new Date(clock.now()),
     };
     const fileName = runExportFileName(kind, input.exportedAt);
@@ -485,6 +550,7 @@ export function ExecutionTab() {
           baseUrl={view.baseUrl}
           source={view.source}
           editedCaseIds={view.editedCaseIds}
+          gherkin={view.gherkin}
           onClose={(message) => {
             setHtmlOpen(false);
             if (message !== undefined) {

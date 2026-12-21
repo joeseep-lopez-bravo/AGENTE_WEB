@@ -1,7 +1,8 @@
 import type { TestCase } from "@contract";
 import { useEffect, useRef, useState } from "react";
-import { validateSavedCaseEdit, type TestCasePatch } from "../index";
+import { hasGherkin, validateSavedCaseEdit, type TestCasePatch } from "../index";
 import { Disclosure } from "./Disclosure";
+import { GherkinBlock } from "./GherkinBlock";
 import { TestCaseEditor } from "./TestCaseEditor";
 import { testId } from "./ids";
 
@@ -83,6 +84,7 @@ export function SavedCaseRow({ original, current, edited, onSave, onRestore }: S
       ) : (
         <>
           <Disclosure testId={testId(base, "detail")} label="Ver el caso">
+            {hasGherkin(current) ? <GherkinBlock testCase={current} language="es" baseId={base} /> : null}
             <dl className="details">
               <dt>Precondiciones</dt>
               <dd>

@@ -1,5 +1,8 @@
 import {
   CONTRACT_VERSION,
+  featureFileName,
+  renderFeature,
+  renderScenario,
   type Assumption,
   type CompletedResponse,
   type CoverageItem,
@@ -28,6 +31,7 @@ import {
 } from "./chainView";
 import { computeStoryClosure, isClosureConfirmed } from "./closure";
 import { buildCoverageOverview, coverageMetaOf, describeCoverageChecks, MAIN_FLOW_COVERED_TEXT, MAIN_FLOW_MISSING_TEXT, type CoverageOverview } from "./coverageItems";
+import { effectiveExamples, hasGherkin, withExamples, withoutExampleData, type ExamplesByCase } from "./gherkinCases";
 import {
   EXECUTION_TEST_DATA_FILE_NOTICE,
   EXECUTION_TEST_DATA_HEADING,
@@ -98,6 +102,12 @@ export interface ExportInput {
    * (X-84, X-85). Absent or empty: the file is exactly what it was before this existed.
    */
   readonly executionTestData?: readonly ExecutionTestDataEntry[];
+  /**
+   * The Examples tables the person completed (G-13, G-15), written in the file ONLY together with the test data, when the
+   * person ticked the same export option. Absent: every Examples table of the file keeps its header and its rows with
+   * empty cells, and the file carries no value the person typed.
+   */
+  readonly executionExamples?: ExamplesByCase;
 }
 
 export interface ExportedModels {
@@ -387,18 +397,19 @@ function buildBaseExportDocument(input: ExportInput): ExportDocument {
   const iso = input.exportedAt.toISOString();
   const progress = reviewProgress(review, response);
   const approvedOnly = scope === "approved_test_cases";
+  const shape = caseShaper(input);
 
   const testCases: ExportedTestCase[] = response.testCases
     .filter((original) => !approvedOnly || getTestCaseReview(review, original.id).decision === "approved")
     .map((original) => {
       const item = getTestCaseReview(review, original.id);
       return {
-        ...effectiveTestCase(original, review),
+        ...shape(effectiveTestCase(original, review)),
         review: {
           decision: item.decision,
           comment: item.comment,
           edited: item.edited !== null,
-          original: item.edited !== null ? original : null,
+          original: item.edited !== null ? shape(original) : null,
         },
       };
     });
@@ -497,6 +508,41 @@ function exportedCoverage(overview: CoverageOverview): ExportedCoverage {
 function exportedQuestionCounts(review: ReviewState): NonNullable<ExportDocument["counts"]["questions"]> {
   const { discarded, ...counts } = countQuestions(review);
   return discarded > 0 ? { ...counts, discarded } : counts;
+}
+
+/**
+ * How a case goes into a file (G-15): a case without an Examples table is written as it is; a Scenario Outline keeps its
+ * header and its rows, with empty cells, unless the person ticked the option that writes the test data: then it carries the
+ * table they completed (and the values they saved as execution test data, in the first row).
+ */
+function caseShaper(input: ExportInput): (testCase: TestCase) => TestCase {
+  return (testCase) =>
+    input.executionExamples === undefined
+      ? withoutExampleData(testCase)
+      : withExamples(testCase, effectiveExamples(testCase, input.executionExamples, input.executionTestData ?? []));
+}
+
+/** The Gherkin cases a file would carry for this input (the scope already applied): what decides whether ".feature" is offered. */
+export function gherkinCasesToExport(input: ExportInput): ExportedTestCase[] {
+  return buildExportDocument(input).testCases.filter((testCase) => hasGherkin(testCase));
+}
+
+/**
+ * The `.feature` file (G-06, G-15): the Gherkin cases of the export, in the language of the story, with the Examples tables
+ * empty unless the test data option is on. `null` when no case has Gherkin: there is nothing to write.
+ */
+export function buildFeatureExport(input: ExportInput): { readonly fileName: string; readonly content: string } | null {
+  const cases = gherkinCasesToExport(input);
+  if (cases.length === 0) {
+    return null;
+  }
+  const content = renderFeature(cases, {
+    language: input.request.language,
+    storyTitle: input.request.title,
+    story: input.request.story,
+    includeData: input.executionExamples !== undefined,
+  });
+  return { fileName: featureFileName(input.request.title), content };
 }
 
 export function buildJsonExport(input: ExportInput): string {
@@ -602,10 +648,12 @@ function renderTestCase(
   original: TestCase,
   state: ReviewState,
   response: CompletedResponse,
+  shape: (testCase: TestCase) => TestCase,
+  language: ReviewRequest["language"],
 ): string[] {
   const assumptions = response.assumptions;
   const item = getTestCaseReview(state, original.id);
-  const testCase = effectiveTestCase(original, state);
+  const testCase = shape(effectiveTestCase(original, state));
   const lines = [
     `### ${testCase.id}: ${escapeMarkdown(testCase.title)}`,
     "",
@@ -655,6 +703,12 @@ function renderTestCase(
       "- Supuestos de los que depende:",
       ...used.map((assumption) => `  - ${assumption.id}: ${escapeMarkdown(assumption.statement)}`),
     );
+  }
+  if (hasGherkin(testCase)) {
+    // A fenced block, indented under its bullet: the importer reads it back (G-10). A longer fence when the text has backticks.
+    const block = renderScenario(testCase, { language, includeData: true }).trimEnd();
+    const fence = block.includes("```") ? "````" : "```";
+    lines.push("- Gherkin:", `  ${fence}gherkin`, ...block.split("\n").map((line) => `  ${line}`), `  ${fence}`);
   }
   return [...lines, ""];
 }
@@ -891,7 +945,7 @@ export function buildMarkdownExport(input: ExportInput): string {
               : `(todavía no se han generado: ${CHAIN_LABEL.casesLocked.toLowerCase()})`,
           "",
         ]
-      : exportedCases.flatMap((testCase) => renderTestCase(testCase, review, response))),
+      : exportedCases.flatMap((testCase) => renderTestCase(testCase, review, response, caseShaper(input), request.language))),
   );
 
   if (!approvedOnly && withCases) {

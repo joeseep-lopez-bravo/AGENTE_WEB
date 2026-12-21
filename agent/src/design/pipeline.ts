@@ -90,7 +90,7 @@ export async function designCases(request: ReviewRequest, deps: OperationDeps, m
 
   const final: CompletedResponse = {
     ...response,
-    meta: buildMeta(designEnv, response.meta.model, { coverageItems: stage1.items, coverage, ...knowledgeMeta }),
+    meta: buildMeta(designEnv, response.meta.model, { coverageItems: stage1.items, coverage, ...knowledgeMeta, ...(request.gherkin === true ? { gherkin: true } : {}) }),
   };
   const checked = CompletedResponseSchema.safeParse(final);
   if (!checked.success) {

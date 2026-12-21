@@ -9,13 +9,21 @@ import {
   RESPONSIBLE_USE_NOTICE,
   SYNTHETIC_RUN_NOTICE,
   DEFAULT_RUN_LIMITS,
+  effectiveExamples,
+  examplesLabel,
+  executionsOfCases,
   formatTokens,
+  hasGherkin,
   hostRuleOf,
+  reportGherkinMap,
   validateRunForm,
+  withExamples,
+  type ExamplesByCase,
+  type GherkinLanguage,
   type RunFormErrors,
   type RunSource,
 } from "../index";
-import { useRunState, useSessionApi } from "./context";
+import { useExamples, useRunState, useSessionApi, useTestData } from "./context";
 import { Dialog } from "./Dialog";
 import { testId } from "./ids";
 import { TestDataEditor, useTestDataRows } from "./TestDataEditor";
@@ -31,6 +39,8 @@ interface RunDialogProps {
   readonly source?: RunSource;
   /** Ids of the cases in `cases` that the person edited on the saved-cases screen (X-62): said in the report (X-64). */
   readonly editedCaseIds?: readonly string[];
+  /** The language of the story: the keywords of the Gherkin lines in the reports. Defaults to Spanish. */
+  readonly language?: GherkinLanguage;
 }
 
 /** The scheme the form suggests for an allowed host: only localhost entries are http. */
@@ -44,7 +54,7 @@ function suggestedUrl(entry: string): string {
  * The test data start from the session list and are written back to it as they are typed (X-82, X-83); the values go out
  * only in the single start request (X-27).
  */
-export function RunDialog({ cases, dataAuthorization, provisional, source = "review", editedCaseIds = [] }: RunDialogProps) {
+export function RunDialog({ cases, dataAuthorization, provisional, source = "review", editedCaseIds = [], language = "es" }: RunDialogProps) {
   const { runs, testData } = useSessionApi();
   const runState = useRunState();
   const controller = runs?.controller;
@@ -62,6 +72,8 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
     () => new Set(cases.slice(0, DEFAULT_RUN_LIMITS.maxCases).map((testCase) => testCase.id)),
   );
   const { rows, setRows, clear: clearTestData } = useTestDataRows(testData);
+  const { typed: typedExamples } = useExamples();
+  const { entries: testDataEntries } = useTestData();
   const [headed, setHeaded] = useState(true);
   const [errors, setErrors] = useState<RunFormErrors | null>(null);
 
@@ -88,6 +100,11 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
 
   const selectedCount = selected.size;
   const overLimit = selectedCount > limits.maxCases;
+  const executionsNow = executionsOfCases(
+    cases.filter((testCase) => selected.has(testCase.id)),
+    typedExamples,
+    testDataEntries,
+  );
 
   const toggleCase = (id: string) =>
     setSelected((current) => {
@@ -102,8 +119,11 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
     if (controller === undefined || starting) {
       return;
     }
+    const chosen = cases.filter((testCase) => selected.has(testCase.id));
+    // Each Scenario Outline goes with the table the person sees (the values they completed): the runs are its rows.
+    const toRun = chosen.map((testCase) => withExamples(testCase, effectiveExamples(testCase, typedExamples, testDataEntries)));
     const checked = validateRunForm(
-      { url, selectedCaseIds: [...selected], rows, headed },
+      { url, selectedCaseIds: [...selected], selectedExecutions: executionsOfCases(chosen, typedExamples, testDataEntries), rows, headed },
       limits,
       hostRule,
     );
@@ -115,13 +135,14 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
     controller.start(
       {
         baseUrl: checked.baseUrl,
-        cases: cases.filter((testCase) => selected.has(testCase.id)),
+        cases: toRun,
         testData: checked.testData,
         headed,
         dataAuthorization,
       },
       source,
       editedCaseIds.filter((id) => selected.has(id)),
+      reportGherkinMap(chosen, language),
     );
     // What was typed stays (X-82, X-83): it lives in the session memory, and the values went out only in this request.
   };
@@ -230,6 +251,12 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
                   />
                   <span>
                     <strong>{testCase.id}</strong> · {testCase.title}
+                    {hasGherkin(testCase) && testCase.gherkin.examples !== undefined ? (
+                      <span className="hint" data-test-id={testId("run-case", testCase.id, "examples")}>
+                        {" "}
+                        · {examplesLabel(testCase, typedExamples, testDataEntries)}
+                      </span>
+                    ) : null}
                   </span>
                 </label>
               </li>
@@ -238,6 +265,11 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
           <p className="hint" data-test-id="run-cases-count">
             {selectedCount} de {cases.length} seleccionados (máximo {limits.maxCases} por ejecución).
           </p>
+          {executionsNow === selectedCount ? null : (
+            <p className="hint" data-test-id="run-executions-count">
+              {executionsNow} ejecuciones en total: cada fila de una tabla de ejemplos cuenta como una (máximo {limits.maxExecutions ?? DEFAULT_RUN_LIMITS.maxExecutions}).
+            </p>
+          )}
           {errors?.cases === undefined && !overLimit ? null : (
             <p id={casesErrorId} className="field-error" role="alert" data-test-id="run-cases-error">
               Error: {errors?.cases ?? `Se pueden ejecutar como máximo ${limits.maxCases} casos por vez.`}

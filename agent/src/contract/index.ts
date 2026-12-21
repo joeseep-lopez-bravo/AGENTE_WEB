@@ -5,3 +5,5 @@ export * from "./closure.js";
 export * from "./rounds.js";
 export * from "./execution.js";
 export * from "./run.js";
+export * from "./gherkin.js";
+export * from "./feature.js";

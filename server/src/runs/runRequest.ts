@@ -1,4 +1,4 @@
-import { DataAuthorizationSchema, MAX_CASES_PER_RUN, TestCaseSchema, type DataAuthorization, type TestCase } from "@hackaton/qa-agent";
+import { DataAuthorizationSchema, MAX_CASES_PER_RUN, MAX_EXECUTIONS_PER_RUN, TestCaseSchema, executionsOf, type DataAuthorization, type TestCase } from "@hackaton/qa-agent";
 import { z } from "zod";
 
 export const MAX_TEST_DATA_ENTRIES = 30;
@@ -72,6 +72,10 @@ export function parseCreateRun(body: unknown): ParsedCreateRun {
   const ids = cases.map((testCase) => testCase.id);
   if (issues.length === 0 && new Set(ids).size !== ids.length) {
     issues.push({ path: ["cases"], message: "Los ids de los casos deben ser únicos." });
+  }
+  const executions = cases.reduce((sum, testCase) => sum + executionsOf(testCase), 0);
+  if (issues.length === 0 && executions > MAX_EXECUTIONS_PER_RUN) {
+    issues.push({ path: ["cases"], message: `Una ejecución admite como máximo ${MAX_EXECUTIONS_PER_RUN} ejecuciones, contando cada fila de un esquema como una (recibió ${executions}).` });
   }
 
   const authorization = DataAuthorizationSchema.safeParse(envelope.data.dataAuthorization);

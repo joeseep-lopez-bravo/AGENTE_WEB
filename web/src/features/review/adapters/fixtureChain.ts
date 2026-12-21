@@ -1,6 +1,7 @@
 import {
   CONTRACT_VERSION,
   CompletedResponseSchema,
+  deriveFromGherkin,
   type CompletedResponse,
   type ImproveCompleted,
   type ImproveRequest,
@@ -69,7 +70,43 @@ export function deriveCases(body: unknown, request: ReviewRequest): unknown {
     return dependsOn.length > 0 ? { ...base, provisional: true, dependsOn: [...new Set(dependsOn)] } : base;
   });
 
-  return { ...response, mode: "cases", findings: [], questions: [], testCases };
+  const withGherkin = request.gherkin === true;
+  return {
+    ...response,
+    mode: "cases",
+    findings: [],
+    questions: [],
+    testCases: withGherkin ? gherkinDemo(testCases) : testCases,
+    ...(withGherkin ? { meta: { ...response.meta, gherkin: true } } : {}),
+  };
+}
+
+/**
+ * The cases as Gherkin, for the demo (the box «Escribir los casos en Gherkin»): each case becomes Given / When / Then from
+ * its own preconditions, steps and expected result, and the first one becomes a Scenario Outline over the users of the
+ * SauceDemo examples, with one cell left empty to show «falta dato». Nothing here is a product rule.
+ */
+function gherkinDemo(testCases: readonly TestCase[]): TestCase[] {
+  return testCases.map((testCase, index): TestCase => {
+    const outline = index === 0;
+    const gherkin = outline
+      ? {
+          given: ["la página de inicio de sesión está abierta"],
+          when: ["el usuario inicia sesión con <usuario> y <clave>"],
+          then: [testCase.expectedResult ?? "se muestra el resultado esperado"],
+          examples: {
+            columns: ["usuario", "clave"],
+            rows: [["standard_user", "secret_sauce"], ["locked_out_user", "secret_sauce"], ["problem_user", ""]],
+          },
+        }
+      : {
+          given: testCase.preconditions.slice(0, 5),
+          when: testCase.steps.slice(0, 12),
+          then: [testCase.expectedResult ?? "se muestra el resultado esperado"],
+        };
+    const derived = deriveFromGherkin(gherkin);
+    return { ...testCase, gherkin, preconditions: derived.preconditions, steps: derived.steps, expectedResult: derived.expectedResult, testData: outline ? derived.testData : testCase.testData };
+  });
 }
 
 const WORDS = {
