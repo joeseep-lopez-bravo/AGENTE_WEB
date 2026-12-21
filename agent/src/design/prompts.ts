@@ -105,9 +105,32 @@ export interface DesignStageInput {
   readonly assumptions: readonly Assumption[];
 }
 
-export function buildDesignMessages(request: ReviewRequest, stage1: DesignStageInput, knowledge: string, runTag: string | undefined): IcaMessage[] {
+/**
+ * Added to the design prompt ONLY when the request asks for Gherkin (G-03, G-11, G-12). It replaces the steps fields of the
+ * output: the program derives preconditions, steps and expectedResult from the lists and writes the keywords itself.
+ * Without the flag the design prompt is the one pinned by the tests, untouched.
+ */
+export const GHERKIN_ADDENDUM = `## Gherkin mode
+Write every test case as Gherkin. For each case OMIT "preconditions", "steps", "expectedResult" and "testData" and add instead:
+"gherkin": {"given": ["..."], "when": ["..."], "then": ["..."], "examples": {"columns": ["..."], "rows": [["..."]]}}
+- One scenario per coverage item. "given" is the state before the action (may be empty). "when" is what the user does (at least one step). "then" is what the user can observe afterwards (at least one step). A second action or outcome is the next element of the list: there is no "and" and no "but".
+- Each element is one plain sentence in the "language" of the story, declarative and in the present tense. NEVER start a step with a keyword (Given, When, Then, And, But, Dado, Cuando, Entonces, Y, Pero): the program writes the keywords.
+- A "then" is an outcome, never an action and never the words of a "when". Do not repeat a step.
+- Quote an exact text, message or number only when the story, the criteria or the context contain it verbatim. Never invent UI text, never translate or paraphrase a quoted message. Without an exact text, describe the outcome in behavioural terms.
+- A case that needs data (the same flow with several values) uses a scenario outline: write each variable as <name> in the steps (lowercase snake_case: letters, digits, underscore) and give "examples" with one column per <name>, in the order they first appear, and at least one row with exactly one cell per column. Omit "examples" when no <name> is used.
+- Fill a cell ONLY with a value that appears verbatim in the story, the criteria, the context or the answers. Otherwise leave the cell as "" for a person to complete. Never invent credentials, emails, numbers or names. Do not use {{...}}.
+- Every other field of the case (technique, priority, sourceRefs, coverageItemId, ...) is as specified above.`;
+
+export function buildDesignMessages(
+  request: ReviewRequest,
+  stage1: DesignStageInput,
+  knowledge: string,
+  runTag: string | undefined,
+  options: { readonly gherkin?: boolean } = {},
+): IcaMessage[] {
+  const prompt = options.gherkin === true ? `${DESIGN_STAGE_PROMPT}\n\n${GHERKIN_ADDENDUM}` : DESIGN_STAGE_PROMPT;
   return [
-    { role: "system", content: withKnowledge(DESIGN_STAGE_PROMPT, knowledge) },
+    { role: "system", content: withKnowledge(prompt, knowledge) },
     dataMessage(
       "Write one test case per coverage item for this user story and respond with the JSON object only.",
       "story_input",
@@ -121,11 +144,12 @@ export function buildDesignMessages(request: ReviewRequest, stage1: DesignStageI
  * The targeted repair (K-07): it lists ONLY the failed checks and asks for the missing pieces, nothing else. The reply
  * to be repaired is already in the conversation, so the pieces that exist are not sent again.
  */
-export function buildTargetedRepair(stage: "analysis" | "design", checks: readonly FailedCheck[]): IcaMessage {
+export function buildTargetedRepair(stage: "analysis" | "design", checks: readonly FailedCheck[], options: { readonly gherkin?: boolean } = {}): IcaMessage {
   const list = checks.map((check) => `- ${check.message}`).join("\n");
+  const gherkinNote = options.gherkin === true && stage === "design" ? ' Each case you return carries its complete "gherkin" object (and no preconditions, steps, expectedResult or testData).' : "";
   const ask =
     stage === "analysis"
       ? 'Return ONLY a JSON object {"coverageItems": [...], "assumptions": [...]} with the MISSING coverage items, each exactly as the failed checks describe, and any NEW assumptions (new ids) they rely on. Add "coverageGaps" ONLY for a criterion that has no observable outcome at all. Do not repeat the items you already returned: they stay as they are.'
       : 'Return ONLY a JSON object {"testCases": [...]} with ONLY the test cases that are missing or must be rewritten, each with its coverageItemId. Do not repeat the cases that are right: they stay as they are.';
-  return { role: "user", content: `Your previous reply is accepted except for these failed checks:\n${list}\n${ask}` };
+  return { role: "user", content: `Your previous reply is accepted except for these failed checks:\n${list}\n${ask}${gherkinNote}` };
 }
