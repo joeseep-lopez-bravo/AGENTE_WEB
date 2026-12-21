@@ -15,6 +15,7 @@ import {
   formatTokens,
   hasGherkin,
   hostRuleOf,
+  missingNamesForRun,
   reportGherkinMap,
   validateRunForm,
   withExamples,
@@ -103,6 +104,11 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
   const executionsNow = executionsOfCases(
     cases.filter((testCase) => selected.has(testCase.id)),
     typedExamples,
+    testDataEntries,
+  );
+  // Names the steps of the chosen cases type, with no value in the list: said now, before the run starts.
+  const missingForRun = missingNamesForRun(
+    cases.filter((testCase) => selected.has(testCase.id)),
     testDataEntries,
   );
 
@@ -269,6 +275,20 @@ export function RunDialog({ cases, dataAuthorization, provisional, source = "rev
             <p className="hint" data-test-id="run-executions-count">
               {executionsNow} ejecuciones en total: cada fila de una tabla de ejemplos cuenta como una (máximo {limits.maxExecutions ?? DEFAULT_RUN_LIMITS.maxExecutions}).
             </p>
+          )}
+          {missingForRun.length === 0 ? null : (
+            <div className="notice notice-warning" role="note" data-test-id="run-missing-data">
+              <p>
+                <strong>Faltan datos de prueba que los pasos nombran:</strong>{" "}
+                {missingForRun.map((item, index) => (
+                  <span key={item.name}>
+                    {index === 0 ? "" : "; "}
+                    <code className="data-name">{`{{${item.name}}}`}</code> ({item.fromCases.join(", ")})
+                  </span>
+                ))}
+                . Esos casos quedarán bloqueados, sin abrir el navegador, hasta que escriba un valor para cada uno en «Datos de prueba».
+              </p>
+            </div>
           )}
           {errors?.cases === undefined && !overLimit ? null : (
             <p id={casesErrorId} className="field-error" role="alert" data-test-id="run-cases-error">

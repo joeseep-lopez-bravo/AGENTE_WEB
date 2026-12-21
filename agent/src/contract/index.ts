@@ -7,3 +7,4 @@ export * from "./execution.js";
 export * from "./run.js";
 export * from "./gherkin.js";
 export * from "./feature.js";
+export * from "./testdata.js";

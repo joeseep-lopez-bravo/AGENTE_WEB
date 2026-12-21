@@ -1,4 +1,4 @@
-import type { TestCase } from "@contract";
+import { linkTestData, type TestCase } from "@contract";
 import { previewTestCaseEdit, type TestCasePatch } from "./reviewState";
 
 /**
@@ -104,6 +104,42 @@ export function saveSavedEdit(edits: SavedEdits, original: TestCase, rawPatch: T
 export function restoreSavedCase(edits: SavedEdits, id: string): SavedEdits {
   const { [id]: _removed, ...rest } = edits;
   return rest;
+}
+
+export const LINK_DATA_BUTTON = "Enlazar datos con los pasos";
+export const LINK_DATA_HINT =
+  "Escribe como {{nombre}}, en los pasos, los valores que los datos de prueba de cada caso indican (por ejemplo «Usuario: standard_user»). Solo cambia esta pantalla, no el archivo, y puede restaurar cada caso.";
+export const describeLinked = (updated: number): string =>
+  updated === 0 ? "Ningún caso necesitaba cambios: los pasos ya nombran sus datos o no repiten ningún valor." : `${updated} ${updated === 1 ? "caso actualizado" : "casos actualizados"}.`;
+
+/**
+ * Links the test data of the loaded cases by name, in memory (user-triggered): the same deterministic rule the agent applies to
+ * the cases it generates (`linkTestData`), as an edit the person can restore. A literal that a «Label: value» line states and a
+ * step repeats becomes `{{label}}`; no value is invented and the file is never written. Cases that change are counted.
+ */
+export function linkSavedCases(cases: readonly TestCase[], edits: SavedEdits): { readonly edits: SavedEdits; readonly updated: number } {
+  const effective = effectiveSavedCases(cases, edits);
+  const linked = linkTestData(effective, { language: "es" });
+  let next = edits;
+  let updated = 0;
+  for (const [index, after] of linked.cases.entries()) {
+    const before = effective[index]!;
+    const original = cases[index]!;
+    if (after === before) continue;
+    const saved = saveSavedEdit(next, original, {
+      title: after.title,
+      preconditions: after.preconditions,
+      testData: after.testData,
+      steps: after.steps,
+      expectedResult: after.expectedResult,
+      missingInformation: after.missingInformation,
+    });
+    if (saved.ok) {
+      next = saved.edits;
+      updated += 1;
+    }
+  }
+  return { edits: next, updated };
 }
 
 /** What runs: the edited version of each case, or the original when it was not edited. The order is the file's. */

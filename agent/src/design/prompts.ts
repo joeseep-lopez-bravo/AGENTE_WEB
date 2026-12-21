@@ -8,7 +8,7 @@ import {
   type ReviewRequest,
 } from "../contract/index.js";
 import type { IcaMessage } from "../ica/index.js";
-import { ASSUMPTION_JSON, GAP_JSON, SOURCE_REF, TEST_CASE_FIELDS, casesData } from "../review/prompt.js";
+import { ASSUMPTION_JSON, GAP_JSON, SOURCE_REF, TEST_CASE_FIELDS, TEST_DATA_LINK_SECTION, casesData } from "../review/prompt.js";
 import type { FailedCheck } from "./validators.js";
 import { ITEMS_BASE, ITEMS_PER_CRITERION, ITEMS_PER_CRITERION_WITH_RULES } from "./validators.js";
 
@@ -117,7 +117,7 @@ Write every test case as Gherkin. For each case OMIT "preconditions", "steps", "
 - Each element is one plain sentence in the "language" of the story, declarative and in the present tense. NEVER start a step with a keyword (Given, When, Then, And, But, Dado, Cuando, Entonces, Y, Pero): the program writes the keywords.
 - A "then" is an outcome, never an action and never the words of a "when". Do not repeat a step.
 - Quote an exact text, message or number only when the story, the criteria or the context contain it verbatim. Never invent UI text, never translate or paraphrase a quoted message. Without an exact text, describe the outcome in behavioural terms.
-- A case that needs data (the same flow with several values) uses a scenario outline: write each variable as <name> in the steps (lowercase snake_case: letters, digits, underscore) and give "examples" with one column per <name>, in the order they first appear, and at least one row with exactly one cell per column. Omit "examples" when no <name> is used.
+- ANY value the user types into the application (credentials, names, emails, amounts, codes, search terms, file names) is a <name> parameter in the steps, even with one single value: that case is a scenario outline with ONE row. Column names are lowercase ASCII snake_case without accents, as a person would label the datum: usuario, contrasena, correo, monto. Write each variable as <name> in the steps and give "examples" with one column per <name>, in the order they first appear, and at least one row with exactly one cell per column. Exact texts the user verifies (messages, headings, addresses) are not data: keep them quoted in "then". Omit "examples" when no <name> is used.
 - Fill a cell ONLY with a value that appears verbatim in the story, the criteria, the context or the answers. Otherwise leave the cell as "" for a person to complete. Never invent credentials, emails, numbers or names. Do not use {{...}}.
 - Every other field of the case (technique, priority, sourceRefs, coverageItemId, ...) is as specified above.`;
 
@@ -128,7 +128,7 @@ export function buildDesignMessages(
   runTag: string | undefined,
   options: { readonly gherkin?: boolean } = {},
 ): IcaMessage[] {
-  const prompt = options.gherkin === true ? `${DESIGN_STAGE_PROMPT}\n\n${GHERKIN_ADDENDUM}` : DESIGN_STAGE_PROMPT;
+  const prompt = options.gherkin === true ? `${DESIGN_STAGE_PROMPT}\n\n${GHERKIN_ADDENDUM}` : `${DESIGN_STAGE_PROMPT}\n\n${TEST_DATA_LINK_SECTION}`;
   return [
     { role: "system", content: withKnowledge(prompt, knowledge) },
     dataMessage(
