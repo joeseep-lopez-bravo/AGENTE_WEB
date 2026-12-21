@@ -415,8 +415,10 @@ describe("the Ejecución tab (X-19, X-22, AC-X11)", () => {
     expect(screen.getByTestId("execution-totals")).toHaveTextContent("1 pasaron, 1 fallaron, 3 bloqueados.");
     expect(screen.getByTestId("execution-duration")).toHaveTextContent(/\d+ s/);
     expect(screen.getByTestId("execution-model")).toHaveTextContent("fixture-model");
-    expect(screen.getByTestId("execution-tokens")).toHaveTextContent("78.000 (75.400 de entrada, 2.600 de salida) en 26 decisiones del agente");
-    expect(screen.getByTestId("execution-budget")).toHaveTextContent("78.000 de 60.000 (100 %). Se agotó");
+    // The token cards are not shown; only the notice that the budget ran out stays, since it explains the blocked cases.
+    expect(screen.queryByTestId("execution-tokens")).toBeNull();
+    expect(screen.getByTestId("execution-budget")).toHaveTextContent("Se agotó: el caso en curso y los siguientes quedaron bloqueados");
+    expect(screen.getByTestId("execution-budget")).not.toHaveTextContent("78.000");
     expect(screen.getByTestId("tab-execution")).toHaveTextContent("1 de 5 pasaron");
   });
 
