@@ -115,14 +115,27 @@ export function effectiveExamples(
 /** The case with the table the person sees in place of its own, for a run or an export that includes the data. */
 export function withExamples(testCase: TestCase, table: ExamplesTable | undefined): TestCase {
   if (testCase.gherkin?.examples === undefined || table === undefined) return testCase;
-  return { ...testCase, gherkin: { ...testCase.gherkin, examples: { columns: [...table.columns], rows: table.rows.map((row) => [...row]) } } };
+  const examples = { columns: [...table.columns], rows: table.rows.map((row) => [...row]) };
+  // The lines of test data that came from the first row follow the table: the old ones go, the new ones come.
+  const testData = [...testCase.testData.filter((line) => !derivedLines(testCase.gherkin).includes(line)), ...derivedLines({ ...testCase.gherkin, examples })];
+  return { ...testCase, testData, gherkin: { ...testCase.gherkin, examples } };
 }
 
-/** The case with every cell of its table emptied: the header and the rows stay (G-15). */
+/** The test data lines `deriveFromGherkin` writes from the first row of the table (`name: value`), for the cells that have a value. */
+function derivedLines(gherkin: GherkinCase | undefined): string[] {
+  return gherkin === undefined ? [] : deriveFromGherkin(gherkin).testData;
+}
+
+/** The case with every cell of its table emptied: the header and the rows stay (G-15), and so do no values in its test data lines. */
 export function withoutExampleData(testCase: TestCase): TestCase {
   const examples = testCase.gherkin?.examples;
   if (testCase.gherkin === undefined || examples === undefined) return testCase;
-  return { ...testCase, gherkin: { ...testCase.gherkin, examples: { columns: examples.columns, rows: examples.rows.map((row) => row.map(() => "")) } } };
+  const own = derivedLines(testCase.gherkin);
+  return {
+    ...testCase,
+    testData: testCase.testData.filter((line) => !own.includes(line)),
+    gherkin: { ...testCase.gherkin, examples: { columns: examples.columns, rows: examples.rows.map((row) => row.map(() => "")) } },
+  };
 }
 
 /** The columns that have an empty cell in some row: those the person still has to complete. */
