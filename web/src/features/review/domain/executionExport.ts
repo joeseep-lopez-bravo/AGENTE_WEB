@@ -15,7 +15,6 @@ import {
   describeRow,
   describeStepKind,
   formatRunDuration,
-  formatTokens,
   hasExecuted,
   hasUsefulObservation,
   isGiveUpNote,
@@ -204,10 +203,7 @@ export function buildRunReportText(input: RunExportInput): string {
     `Modelo: ${run.model}`,
     `Navegador visible: ${run.headed ? "sí" : "no"}`,
     `Exploración: ${EXPLORATION_LABEL[run.progress.exploration]} (${run.progress.pagesExplored} páginas leídas)`,
-    ...(run.result?.usage === undefined
-      ? []
-      : [`Tokens: ${formatTokens(run.result.usage.totalTokens)} (${formatTokens(run.result.usage.promptTokens)} de entrada, ${formatTokens(run.result.usage.completionTokens)} de salida)`]),
-    ...(usage === null ? [] : [`Presupuesto de tokens: ${formatTokens(usage.used)} de ${formatTokens(usage.budget)} (${usage.percent} %)${usage.exhausted ? ", agotado" : ""}`]),
+    ...(usage !== null && usage.exhausted ? ["Presupuesto de tokens: agotado"] : []),
     `Resultado: ${totals.passed} pasaron, ${totals.failed} fallaron, ${totals.blocked} bloqueados.`,
     ...(run.error === undefined ? [] : [`Error: ${run.error}`]),
     "",

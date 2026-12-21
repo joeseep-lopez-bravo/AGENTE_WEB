@@ -17,7 +17,6 @@ import {
   describeStepKind,
   describeStepLine,
   formatRunDuration,
-  formatTokens,
   hasExecuted,
   hasUsefulObservation,
   isDriftReason,
@@ -333,7 +332,6 @@ function caseHtml(item: ReportCase, caseNumber: number, images: InlinedImages): 
 
 function summaryCards(run: RunSnapshot, input: RunExportInput, caseCount: number): string {
   const totals = totalsOf(run);
-  const usage = run.result?.usage;
   const budget = tokenUsageOf(run);
   const cards: Array<readonly [string, string]> = [
     ["Estado de la ejecución", RUN_STATUS_LABEL[run.status]],
@@ -341,8 +339,7 @@ function summaryCards(run: RunSnapshot, input: RunExportInput, caseCount: number
     ["Casos", String(caseCount)],
     ["Duración", formatRunDuration(run.durationMs)],
     ["Modelo", run.model],
-    ...(usage === undefined ? [] : [["Tokens", `${formatTokens(usage.totalTokens)} (${formatTokens(usage.promptTokens)} de entrada, ${formatTokens(usage.completionTokens)} de salida)${run.result === undefined ? "" : ` en ${run.result.modelCalls} decisiones del agente`}`] as const]),
-    ...(budget === null ? [] : [["Presupuesto de tokens", `${formatTokens(budget.used)} de ${formatTokens(budget.budget)} (${budget.percent} %)${budget.exhausted ? ", agotado" : ""}`] as const]),
+    ...(budget === null || !budget.exhausted ? [] : [["Presupuesto de tokens", "agotado"] as const]),
     ["Exploración de la aplicación", `${EXPLORATION_LABEL[run.progress.exploration]}${run.progress.exploration === "ok" ? ` (${run.progress.pagesExplored} páginas leídas)` : ""}`],
     ["Navegador visible", run.headed ? "sí" : "no"],
     ["Origen de los casos", RUN_SOURCE_LABEL[input.source ?? "review"]],
