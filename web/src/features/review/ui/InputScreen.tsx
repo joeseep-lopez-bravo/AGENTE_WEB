@@ -399,7 +399,7 @@ export function InputScreen({
             className="panel input-options"
           >
             <p className="hint">Cargar un ejemplo reemplaza el contenido actual del formulario.</p>
-            <div className="button-row">
+            <div className="example-list">
               {examples.map((example) => (
                 <button
                   key={example.id}

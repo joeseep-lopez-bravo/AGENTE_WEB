@@ -1064,6 +1064,23 @@ textarea[readonly] {
   padding: 1rem 1.2rem;
 }
 
+/* Every example button takes the full width of the panel, so all boxes share the same width and left edge. */
+.example-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.example-list > .button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0.55rem 0.9rem;
+  line-height: 1.35;
+}
+
 /* ==========================================================================
    Result Header & Executive KPI Cards
    ========================================================================== */
