@@ -31,7 +31,7 @@
       "text": "Al pulsar \"Remove\" en un producto agregado, su botón vuelve a \"Add to cart\" y el contador baja en uno; cuando el carrito queda sin productos, el contador deja de mostrarse."
     }
   ],
-  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Catálogo de 6 productos con estos precios: Sauce Labs Backpack $29.99, Sauce Labs Bike Light $9.99, Sauce Labs Bolt T-Shirt $15.99, Sauce Labs Fleece Jacket $49.99, Sauce Labs Onesie $7.99 y Test.allTheThings() T-Shirt (Red) $15.99. Hay dos productos con el mismo precio.",
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Precondición de todos los criterios: sesión iniciada con el usuario: standard_user y la contraseña: secret_sauce, y la página de productos abierta (https://www.saucedemo.com/inventory.html). Catálogo de 6 productos con estos precios: Sauce Labs Backpack $29.99, Sauce Labs Bike Light $9.99, Sauce Labs Bolt T-Shirt $15.99, Sauce Labs Fleece Jacket $49.99, Sauce Labs Onesie $7.99 y Test.allTheThings() T-Shirt (Red) $15.99. Hay dos productos con el mismo precio.",
   "language": "es",
   "dataAuthorization": {
     "classification": "synthetic"

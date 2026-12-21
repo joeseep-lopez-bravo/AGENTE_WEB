@@ -23,7 +23,7 @@
       "text": "Sin haber iniciado sesión, abrir directamente https://www.saucedemo.com/checkout-step-one.html muestra el mensaje \"Epic sadface: You can only access '/checkout-step-one.html' when you are logged in.\""
     }
   ],
-  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Usuario de prueba: standard_user, contraseña secret_sauce. Otros usuarios disponibles: locked_out_user, problem_user, performance_glitch_user, error_user y visual_user (misma contraseña). El menú se abre con el botón \"Open Menu\" y se cierra con \"Close Menu\".",
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Usuario de prueba: standard_user, contraseña secret_sauce. Precondición de AC-1 y AC-2: sesión iniciada con el usuario: standard_user y la contraseña: secret_sauce, en la página de productos. Precondición de AC-3, AC-4 y AC-5: sin sesión iniciada (ninguna sesión previa en el navegador). Otros usuarios disponibles: locked_out_user, problem_user, performance_glitch_user, error_user y visual_user (misma contraseña). El menú se abre con el botón \"Open Menu\" y se cierra con \"Close Menu\".",
   "language": "es",
   "dataAuthorization": {
     "classification": "synthetic"

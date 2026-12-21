@@ -39,7 +39,7 @@
       "text": "El mensaje de error tiene un botón para cerrarlo; al pulsarlo, el mensaje desaparece."
     }
   ],
-  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Para llegar al formulario: agregar un producto con \"Add to cart\", abrir el carrito (ícono del carrito, https://www.saucedemo.com/cart.html) y pulsar \"Checkout\". Los mensajes de error se evalúan de a un campo faltante por vez: el sitio avisa primero el nombre, luego el apellido y luego el código postal.",
+  "context": "Sitio de práctica público: https://www.saucedemo.com/ (solo datos de prueba). Inicio de sesión con standard_user y la contraseña secret_sauce. Precondición de todos los criterios: sesión iniciada con el usuario: standard_user y la contraseña: secret_sauce, al menos un producto en el carrito y el primer paso del checkout abierto (https://www.saucedemo.com/checkout-step-one.html); AC-1 parte del carrito con ese producto. Para llegar al formulario: agregar un producto con \"Add to cart\", abrir el carrito (ícono del carrito, https://www.saucedemo.com/cart.html) y pulsar \"Checkout\". Los mensajes de error se evalúan de a un campo faltante por vez: el sitio avisa primero el nombre, luego el apellido y luego el código postal.",
   "language": "es",
   "dataAuthorization": {
     "classification": "synthetic"
