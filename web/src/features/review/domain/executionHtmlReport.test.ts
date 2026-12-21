@@ -111,9 +111,12 @@ describe("the HTML report: document and notices (X-75, X-76, X-79, X-80)", () =>
   });
 
   it("has summary cards with the same facts as the text report", () => {
-    for (const part of ["Terminada", "1 pasaron, 1 fallaron, 1 bloqueados", "5 s", "fixture-model", "15 (10 de entrada, 5 de salida) en 3 decisiones del agente", "15 de 400.000 (0 %)", "Exploración de la aplicación", "Correcta (2 páginas leídas)", "Navegador visible", "Origen de los casos", "Casos de la revisión"]) {
+    for (const part of ["Terminada", "1 pasaron, 1 fallaron, 1 bloqueados", "5 s", "fixture-model", "Exploración de la aplicación", "Correcta (2 páginas leídas)", "Navegador visible", "Origen de los casos", "Casos de la revisión"]) {
       expect(html).toContain(part);
     }
+    // The token cards are not part of the report (they stay out of the document).
+    expect(html).not.toContain("decisiones del agente");
+    expect(html).not.toContain("Presupuesto de tokens");
   });
 
   it("has an index with a link and a verdict chip with words for each case, and every link points at an id that exists", () => {

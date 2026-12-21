@@ -96,7 +96,8 @@ describe("report (X-23, AC-X12)", () => {
     expect(text).toContain("Observado: Bienvenido");
     expect(text).toContain("Razón del agente: Compruebo el saludo.");
     expect(text).toContain("pendiente de revisión humana");
-    expect(text).toContain("Presupuesto de tokens: 15 de 400.000");
+    expect(text).not.toContain("Tokens:");
+    expect(text).not.toContain("Presupuesto de tokens");
     expect(text).not.toContain(RUN_ID);
   });
 

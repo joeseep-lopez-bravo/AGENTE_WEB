@@ -35,7 +35,6 @@ import {
   describeStepKind,
   describeStepLine,
   formatRunDuration,
-  formatTokens,
   hasUsefulObservation,
   isDriftReason,
   isGiveUpNote,
@@ -275,7 +274,6 @@ function CaseItem({ item, runId }: { readonly item: CaseProgress; readonly runId
 
 function Summary({ run, source }: { readonly run: RunSnapshot; readonly source: RunSource }) {
   const totals = totalsOf(run);
-  const usage = run.result?.usage;
   const budget = tokenUsageOf(run);
   return (
     <ul
@@ -318,28 +316,13 @@ function Summary({ run, source }: { readonly run: RunSnapshot; readonly source: 
         </strong>{" "}
         {run.model}
       </li>
-      {usage === undefined ? null : (
-        <li className="telemetry-card" data-test-id="execution-tokens">
-          <strong>
-            <Activity size={13} aria-hidden="true" />
-            Tokens:
-          </strong>{" "}
-          {formatTokens(usage.totalTokens)} ({formatTokens(usage.promptTokens)} de entrada,{" "}
-          {formatTokens(usage.completionTokens)} de salida)
-          {run.result === undefined ? null : ` en ${run.result.modelCalls} decisiones del agente`}
-        </li>
-      )}
-      {budget === null ? null : (
+      {budget === null || !budget.exhausted ? null : (
         <li className="telemetry-card" data-test-id="execution-budget">
           <strong>
             <Cpu size={13} aria-hidden="true" />
             Presupuesto de tokens:
           </strong>{" "}
-          {formatTokens(budget.used)} de {formatTokens(budget.budget)} ({budget.percent} %)
-          {budget.exhausted
-            ? ". Se agotó: el caso en curso y los siguientes quedaron bloqueados, y se conservaron los resultados obtenidos."
-            : ""}
-          <progress className="budget-meter" max={100} value={budget.percent} aria-hidden="true" />
+          Se agotó: el caso en curso y los siguientes quedaron bloqueados, y se conservaron los resultados obtenidos.
         </li>
       )}
       <li className="telemetry-card" data-test-id="execution-exploration">
